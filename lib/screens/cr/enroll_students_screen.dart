@@ -14,8 +14,7 @@ class EnrollStudentsScreen extends StatefulWidget {
 
 class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   final _sectionNameController = TextEditingController();
-  final _semesterController =
-      TextEditingController(); // New controller for semester
+  final _semesterController = TextEditingController();
   final List<TextEditingController> _studentNameControllers = [];
   final List<TextEditingController> _studentIdControllers = [];
   final _formKey = GlobalKey<FormState>();
@@ -53,10 +52,9 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
-      if (_sections.isNotEmpty) {
-        _selectedSection = _sections.first;
-        _fetchStudentsInSelectedSection();
-      }
+      // Corrected: Don't automatically select the first section here.
+      // The `_selectedSection` remains null by default.
+      _selectedSection = null;
     });
   }
 
@@ -180,16 +178,14 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         );
       }
 
+      // Corrected: Reset the state to allow creating a new section or adding to an existing one
       _sectionNameController.clear();
       _semesterController.clear();
-      for (var controller in _studentNameControllers) {
-        controller.clear();
-      }
-      for (var controller in _studentIdControllers) {
-        controller.clear();
-      }
+      _studentNameControllers.forEach((c) => c.clear());
+      _studentIdControllers.forEach((c) => c.clear());
+
       setState(() {
-        _selectedSection = null;
+        _selectedSection = null; // Corrected: Set selected section back to null
         _studentNameControllers.removeRange(1, _studentNameControllers.length);
         _studentIdControllers.removeRange(1, _studentIdControllers.length);
       });
@@ -373,6 +369,12 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   Widget _buildEnrollNewTab() {
     bool isCreatingNewSection = _selectedSection == null;
 
+    final List<Section> sectionsWithNewOption = [
+      Section(id: null, name: 'Create New Section', semester: ''),
+      ..._sections,
+    ];
+    final selectedValue = _selectedSection ?? sectionsWithNewOption.first;
+
     return _isLoading && _sections.isEmpty
         ? const Center(child: CircularProgressIndicator())
         : Padding(
@@ -382,21 +384,27 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
               child: ListView(
                 children: [
                   DropdownButtonFormField<Section>(
-                    value: _selectedSection,
+                    value: selectedValue,
                     decoration: const InputDecoration(
-                      labelText: 'Select Existing Section',
+                      labelText: 'Select Section or Create New',
                       border: OutlineInputBorder(),
                     ),
-                    items: _sections.map((Section section) {
+                    items: sectionsWithNewOption.map((Section section) {
                       return DropdownMenuItem<Section>(
                         value: section,
-                        child: Text('${section.name} - ${section.semester}'),
+                        child: Text(
+                          section.id == null
+                              ? section.name
+                              : '${section.name} - ${section.semester}',
+                        ),
                       );
                     }).toList(),
                     onChanged: (Section? newValue) {
                       setState(() {
-                        _selectedSection = newValue;
-                        if (newValue != null) {
+                        _selectedSection = newValue?.id == null
+                            ? null
+                            : newValue;
+                        if (_selectedSection != null) {
                           _sectionNameController.clear();
                           _semesterController.clear();
                         }
@@ -407,17 +415,10 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                   TextFormField(
                     controller: _sectionNameController,
                     decoration: InputDecoration(
-                      labelText: 'Or Enter New Section Name',
+                      labelText: 'New Section Name',
                       border: const OutlineInputBorder(),
                       enabled: isCreatingNewSection,
                     ),
-                    onChanged: (value) {
-                      if (value.isNotEmpty) {
-                        setState(() {
-                          _selectedSection = null;
-                        });
-                      }
-                    },
                     validator: (value) {
                       if (isCreatingNewSection && value!.isEmpty) {
                         return 'Please enter a section name.';
@@ -429,7 +430,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                   TextFormField(
                     controller: _semesterController,
                     decoration: InputDecoration(
-                      labelText: 'And Enter Semester (e.g., Fall 2024)',
+                      labelText: 'Semester (e.g., Fall 2024)',
                       border: const OutlineInputBorder(),
                       enabled: isCreatingNewSection,
                     ),
