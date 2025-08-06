@@ -33,7 +33,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     });
     final sectionsData = await dbHelper.getSections();
     setState(() {
-      _sections = sectionsData.map((s) => Section.fromMap(s)).toList();
+      _sections = sectionsData;
       _isLoading = false;
     });
   }

@@ -38,7 +38,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       final dbHelper = DatabaseHelper();
       final sectionsData = await dbHelper.getSections();
       setState(() {
-        _sections = sectionsData.map((e) => Section.fromMap(e)).toList();
+        _sections = sectionsData;
         _isLoading = false;
         if (_sections.isEmpty) {
           _errorMessage =

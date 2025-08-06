@@ -33,7 +33,8 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
     });
     final sectionsData = await dbHelper.getSections();
     setState(() {
-      _sections = sectionsData.map((s) => Section.fromMap(s)).toList();
+      // Corrected line: Assign sectionsData directly.
+      _sections = sectionsData;
       _isLoading = false;
     });
   }

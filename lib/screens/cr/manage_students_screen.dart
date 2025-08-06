@@ -32,7 +32,7 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
       widget.section.id!,
     );
     setState(() {
-      _students = studentsData.map((s) => Student.fromMap(s)).toList();
+      _students = studentsData;
       _isLoading = false;
     });
   }

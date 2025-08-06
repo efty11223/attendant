@@ -14,6 +14,8 @@ class EnrollStudentsScreen extends StatefulWidget {
 
 class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   final _sectionNameController = TextEditingController();
+  final _semesterController =
+      TextEditingController(); // New controller for semester
   final List<TextEditingController> _studentNameControllers = [];
   final List<TextEditingController> _studentIdControllers = [];
   final _formKey = GlobalKey<FormState>();
@@ -32,6 +34,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   @override
   void dispose() {
     _sectionNameController.dispose();
+    _semesterController.dispose();
     for (var controller in _studentNameControllers) {
       controller.dispose();
     }
@@ -48,7 +51,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     final dbHelper = DatabaseHelper();
     final sectionsData = await dbHelper.getSections();
     setState(() {
-      _sections = sectionsData.map((e) => Section.fromMap(e)).toList();
+      _sections = sectionsData;
       _isLoading = false;
       if (_sections.isNotEmpty) {
         _selectedSection = _sections.first;
@@ -67,9 +70,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       _selectedSection!.id!,
     );
     setState(() {
-      _studentsInSelectedSection = studentsData
-          .map((e) => Student.fromMap(e))
-          .toList();
+      _studentsInSelectedSection = studentsData;
       _isLoading = false;
     });
   }
@@ -103,29 +104,40 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
     if (_selectedSection == null) {
       // Create new section
-      final newSection = Section(name: _sectionNameController.text.trim());
-      sectionId = await dbHelper.insertSection(newSection.toMap());
+      final newSection = Section(
+        name: _sectionNameController.text.trim(),
+        semester: _semesterController.text.trim(),
+      );
+      sectionId = await dbHelper.insertSection(newSection);
+
       if (sectionId == 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Error: Section name already exists or could not be saved.',
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Error: A section with this name and semester already exists.',
+              ),
             ),
-          ),
-        );
+          );
+        }
         setState(() {
           _isLoading = false;
         });
         return;
       }
     } else {
+      // Use existing section
       sectionId = _selectedSection!.id;
     }
 
     if (sectionId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Error: Could not determine section ID.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error: Could not determine section ID.'),
+          ),
+        );
+      }
       setState(() {
         _isLoading = false;
       });
@@ -145,9 +157,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     }
 
     if (students.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add at least one student.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please add at least one student.')),
+        );
+      }
       setState(() {
         _isLoading = false;
       });
@@ -155,16 +169,19 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     }
 
     try {
-      await dbHelper.insertStudents(students.map((s) => s.toMap()).toList());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${students.length} students added to ${(_selectedSection?.name ?? _sectionNameController.text)}!',
+      await dbHelper.insertStudents(students);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${students.length} students added to ${(_selectedSection?.name ?? _sectionNameController.text)}!',
+            ),
           ),
-        ),
-      );
-      // Clear fields for new entry
+        );
+      }
+
       _sectionNameController.clear();
+      _semesterController.clear();
       for (var controller in _studentNameControllers) {
         controller.clear();
       }
@@ -173,15 +190,16 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       }
       setState(() {
         _selectedSection = null;
-        _isLoading = false;
         _studentNameControllers.removeRange(1, _studentNameControllers.length);
         _studentIdControllers.removeRange(1, _studentIdControllers.length);
       });
       _fetchSections();
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error saving students: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error saving students: $e')));
+      }
     } finally {
       setState(() {
         _isLoading = false;
@@ -237,7 +255,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                     name: nameController.text.trim(),
                     sectionId: student.sectionId,
                   );
-                  await dbHelper.updateStudent(updatedStudent.toMap());
+                  await dbHelper.updateStudent(updatedStudent);
                   if (mounted) Navigator.of(context).pop(true);
                 }
               },
@@ -301,7 +319,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         return AlertDialog(
           title: const Text('Delete Section?'),
           content: Text(
-            'Are you sure you want to delete section "${_selectedSection!.name}"? All associated students and attendance records will also be deleted.',
+            'Are you sure you want to delete section "${_selectedSection!.name} - ${_selectedSection!.semester}"? All associated students and attendance records will also be deleted.',
           ),
           actions: <Widget>[
             TextButton(
@@ -353,6 +371,8 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   }
 
   Widget _buildEnrollNewTab() {
+    bool isCreatingNewSection = _selectedSection == null;
+
     return _isLoading && _sections.isEmpty
         ? const Center(child: CircularProgressIndicator())
         : Padding(
@@ -370,30 +390,26 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                     items: _sections.map((Section section) {
                       return DropdownMenuItem<Section>(
                         value: section,
-                        child: Text(section.name),
+                        child: Text('${section.name} - ${section.semester}'),
                       );
                     }).toList(),
                     onChanged: (Section? newValue) {
                       setState(() {
                         _selectedSection = newValue;
-                        _sectionNameController.clear();
+                        if (newValue != null) {
+                          _sectionNameController.clear();
+                          _semesterController.clear();
+                        }
                       });
-                    },
-                    validator: (value) {
-                      if (value == null &&
-                          _sectionNameController.text.trim().isEmpty) {
-                        return 'Please select an existing section or enter a new one.';
-                      }
-                      return null;
                     },
                   ),
                   const SizedBox(height: 16),
-                  TextField(
+                  TextFormField(
                     controller: _sectionNameController,
                     decoration: InputDecoration(
                       labelText: 'Or Enter New Section Name',
                       border: const OutlineInputBorder(),
-                      enabled: _selectedSection == null,
+                      enabled: isCreatingNewSection,
                     ),
                     onChanged: (value) {
                       if (value.isNotEmpty) {
@@ -401,6 +417,27 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                           _selectedSection = null;
                         });
                       }
+                    },
+                    validator: (value) {
+                      if (isCreatingNewSection && value!.isEmpty) {
+                        return 'Please enter a section name.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _semesterController,
+                    decoration: InputDecoration(
+                      labelText: 'And Enter Semester (e.g., Fall 2024)',
+                      border: const OutlineInputBorder(),
+                      enabled: isCreatingNewSection,
+                    ),
+                    validator: (value) {
+                      if (isCreatingNewSection && value!.isEmpty) {
+                        return 'Please enter a semester.';
+                      }
+                      return null;
                     },
                   ),
                   const SizedBox(height: 24),
@@ -494,7 +531,9 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                         items: _sections.map((Section section) {
                           return DropdownMenuItem<Section>(
                             value: section,
-                            child: Text(section.name),
+                            child: Text(
+                              '${section.name} - ${section.semester}',
+                            ),
                           );
                         }).toList(),
                         onChanged: (Section? newValue) {

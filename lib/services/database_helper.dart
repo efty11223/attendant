@@ -1,10 +1,13 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:attendant/models/section.dart';
+import 'package:attendant/models/student.dart';
+import 'package:attendant/models/attendance_record.dart';
 
 class DatabaseHelper {
   static Database? _database;
-  static const String dbName = 'attendant.db'; // Updated database name
-  static const int dbVersion = 1;
+  static const String dbName = 'attendant.db';
+  static const int dbVersion = 2; // Incremented database version
 
   // Table names
   static const String tableSections = 'sections';
@@ -19,15 +22,22 @@ class DatabaseHelper {
 
   Future<Database> initDb() async {
     String path = join(await getDatabasesPath(), dbName);
-    return await openDatabase(path, version: dbVersion, onCreate: _onCreate);
+    return await openDatabase(
+      path,
+      version: dbVersion,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
   }
 
   Future<void> _onCreate(Database db, int version) async {
-    // Create Sections table
+    // Create Sections table with the new 'semester' column
     await db.execute('''
       CREATE TABLE $tableSections(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL UNIQUE
+        name TEXT NOT NULL,
+        semester TEXT NOT NULL,
+        UNIQUE(name, semester)
       )
     ''');
 
@@ -55,38 +65,60 @@ class DatabaseHelper {
     ''');
   }
 
+  // Add onUpgrade method to handle database changes
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Add the 'semester' column to the 'sections' table
+      await db.execute(
+        'ALTER TABLE $tableSections ADD COLUMN semester TEXT NOT NULL DEFAULT \'unknown\'',
+      );
+      // Update the unique constraint
+      await db.execute(
+        'CREATE UNIQUE INDEX name_semester_unique ON $tableSections(name, semester)',
+      );
+    }
+  }
+
   // --- Section Operations ---
-  Future<int> insertSection(Map<String, dynamic> section) async {
+  Future<int?> insertSection(Section section) async {
     final db = await database;
-    return await db.insert(
-      tableSections,
-      section,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    try {
+      return await db.insert(
+        tableSections,
+        section.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.fail,
+      );
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) {
+        return 0; // Return 0 for unique constraint error
+      }
+      rethrow;
+    }
   }
 
-  Future<List<Map<String, dynamic>>> getSections() async {
+  Future<List<Section>> getSections() async {
     final db = await database;
-    return await db.query(tableSections);
+    final List<Map<String, dynamic>> maps = await db.query(tableSections);
+    return List.generate(maps.length, (i) => Section.fromMap(maps[i]));
   }
 
-  Future<Map<String, dynamic>?> getSectionById(int sectionId) async {
+  Future<Section?> getSectionById(int sectionId) async {
     final db = await database;
     List<Map<String, dynamic>> result = await db.query(
       tableSections,
       where: 'id = ?',
       whereArgs: [sectionId],
     );
-    return result.isNotEmpty ? result.first : null;
+    return result.isNotEmpty ? Section.fromMap(result.first) : null;
   }
 
-  Future<int> updateSection(Map<String, dynamic> section) async {
+  Future<int> updateSection(Section section) async {
     final db = await database;
     return await db.update(
       tableSections,
-      section,
+      section.toMap(),
       where: 'id = ?',
-      whereArgs: [section['id']],
+      whereArgs: [section.id],
     );
   }
 
@@ -96,39 +128,46 @@ class DatabaseHelper {
   }
 
   // --- Student Operations ---
-  Future<void> insertStudents(List<Map<String, dynamic>> students) async {
+  Future<void> insertStudents(List<Student> students) async {
     final db = await database;
-    for (var student in students) {
-      await db.insert(
-        tableStudents,
-        student,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
+    await db.transaction((txn) async {
+      for (var student in students) {
+        await txn.insert(
+          tableStudents,
+          student.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
   }
 
-  Future<List<Map<String, dynamic>>> getStudentsBySection(int sectionId) async {
+  Future<List<Student>> getStudentsBySection(int sectionId) async {
     final db = await database;
-    return await db.query(
+    final List<Map<String, dynamic>> maps = await db.query(
       tableStudents,
       where: 'section_id = ?',
       whereArgs: [sectionId],
       orderBy: 'name ASC',
     );
+    return List.generate(maps.length, (i) => Student.fromMap(maps[i]));
   }
 
-  Future<List<Map<String, dynamic>>> getAllStudents() async {
+  Future<List<Student>> getAllStudents() async {
     final db = await database;
-    return await db.query(tableStudents, orderBy: 'name ASC');
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableStudents,
+      orderBy: 'name ASC',
+    );
+    return List.generate(maps.length, (i) => Student.fromMap(maps[i]));
   }
 
-  Future<int> updateStudent(Map<String, dynamic> student) async {
+  Future<int> updateStudent(Student student) async {
     final db = await database;
     return await db.update(
       tableStudents,
-      student,
+      student.toMap(),
       where: 'id = ?',
-      whereArgs: [student['id']],
+      whereArgs: [student.id],
     );
   }
 
@@ -139,14 +178,14 @@ class DatabaseHelper {
 
   // --- Attendance Operations ---
   Future<void> insertOrUpdateAttendance(
-    List<Map<String, dynamic>> attendanceRecords,
+    List<AttendanceRecord> attendanceRecords,
   ) async {
     final db = await database;
     await db.transaction((txn) async {
       for (var record in attendanceRecords) {
         await txn.insert(
           tableAttendance,
-          record,
+          record.toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }

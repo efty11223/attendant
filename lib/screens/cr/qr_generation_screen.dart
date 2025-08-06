@@ -35,7 +35,7 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       final dbHelper = DatabaseHelper();
       final sectionsData = await dbHelper.getSections();
       setState(() {
-        _sections = sectionsData.map((e) => Section.fromMap(e)).toList();
+        _sections = sectionsData;
         _isLoading = false;
         if (_sections.isEmpty) {
           _errorMessage =
@@ -80,9 +80,9 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       }
 
       final List<Map<String, dynamic>> studentListForQR = studentsData.map((
-        sMap,
+        student,
       ) {
-        return {'id': sMap['id'], 'name': sMap['name']};
+        return {'id': student.id, 'name': student.name};
       }).toList();
 
       final Map<String, dynamic> dataToEncode = {

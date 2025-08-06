@@ -3,6 +3,7 @@ import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/screens/teacher/student_history_screen.dart';
+import 'package:attendant/models/attendance_record.dart';
 
 class TakeAttendanceScreen extends StatefulWidget {
   final Section section;
@@ -40,9 +41,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
       formattedDate,
     );
 
-    final List<Student> fetchedStudents = studentsData
-        .map((s) => Student.fromMap(s))
-        .toList();
+    final List<Student> fetchedStudents = studentsData;
     final Map<String, bool> fetchedAttendance = {};
 
     for (var student in fetchedStudents) {
@@ -69,17 +68,22 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   }
 
   Future<void> _saveAttendance() async {
-    final List<Map<String, dynamic>> records = [];
+    // Corrected: Create a list of AttendanceRecord objects
+    final List<AttendanceRecord> records = [];
     final formattedDate = _selectedDate.toString().split(' ')[0];
+
     _attendanceStatus.forEach((studentId, isPresent) {
-      records.add({
-        'student_id': studentId,
-        'section_id': widget.section.id,
-        'date': formattedDate,
-        'is_present': isPresent ? 1 : 0,
-      });
+      records.add(
+        AttendanceRecord(
+          studentId: studentId,
+          sectionId: widget.section.id!,
+          date: formattedDate,
+          isPresent: isPresent,
+        ),
+      );
     });
 
+    // This line is now correct, as 'records' is the right type
     await dbHelper.insertOrUpdateAttendance(records);
 
     if (mounted) {

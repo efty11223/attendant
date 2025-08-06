@@ -45,42 +45,49 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       final Map<String, dynamic> qrData = jsonDecode(code);
       final int sectionId = qrData['section_id'];
       final String sectionName = qrData['section_name'];
+      final String semester = qrData['semester']; // Corrected: Get the semester
       final List<dynamic> studentsData = qrData['students'];
 
       final dbHelper = DatabaseHelper();
 
-      // First, insert or update the section
+      // Corrected: First, insert or update the section with the new semester field.
+      // The insertSection method expects a Section object directly.
       await dbHelper.insertSection(
-        Section(id: sectionId, name: sectionName).toMap(),
+        Section(id: sectionId, name: sectionName, semester: semester),
       );
 
-      // Then, insert the students
-      final List<Map<String, dynamic>> studentsToSave = studentsData.map((s) {
+      // Corrected: Then, insert the students.
+      // The insertStudents method expects a List<Student>.
+      final List<Student> studentsToSave = studentsData.map((s) {
         return Student(
           id: s['id'],
           name: s['name'],
           sectionId: sectionId, // Link students to this section
-        ).toMap();
+        );
       }).toList();
 
       await dbHelper.insertStudents(studentsToSave);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Successfully imported section "$sectionName" with ${studentsToSave.length} students!',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Successfully imported section "$sectionName" with ${studentsToSave.length} students!',
+            ),
+            backgroundColor: Colors.green,
           ),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.of(context).pop(); // Go back to teacher home
+        );
+        Navigator.of(context).pop(); // Go back to teacher home
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to import QR data: $e'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to import QR data: $e'),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
       _isScanned = false; // Allow re-scan on error
     }
   }
