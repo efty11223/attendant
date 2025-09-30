@@ -1,3 +1,5 @@
+// lib/screens/take_attendance_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart';
@@ -21,6 +23,9 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   bool _isLoading = true;
   DateTime _selectedDate = DateTime.now();
 
+  // 1. ADDED: State to track the selected class type
+  String _selectedClassType = 'Theory';
+
   @override
   void initState() {
     super.initState();
@@ -28,16 +33,36 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   }
 
   Future<void> _fetchStudentsAndAttendance() async {
+    // Ensure section ID is not null before proceeding
+    final sectionId = widget.section.id;
+    if (sectionId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error: Section ID is missing.')),
+        );
+      }
+      setState(() => _isLoading = false);
+      return;
+    }
+
     setState(() {
       _isLoading = true;
+      _students = [];
+      _attendanceStatus = {};
     });
 
-    final studentsData = await dbHelper.getStudentsBySection(
-      widget.section.id!,
+    // UPDATED: Use the new method to get students filtered by section AND class type
+    final studentsData = await dbHelper.getStudentsBySectionAndClass(
+      sectionId,
+      _selectedClassType, // NEW: Pass the selected class type
     );
+
     final formattedDate = _selectedDate.toString().split(' ')[0];
-    final attendanceData = await dbHelper.getAttendanceForDate(
-      widget.section.id!,
+
+    // UPDATED: Use the new method to get attendance filtered by section, date AND class type
+    final attendanceData = await dbHelper.getAttendanceForDateAndClass(
+      sectionId,
+      _selectedClassType, // NEW: Pass the selected class type
       formattedDate,
     );
 
@@ -45,13 +70,19 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
     final Map<String, bool> fetchedAttendance = {};
 
     for (var student in fetchedStudents) {
-      final record = attendanceData.firstWhere(
+      final recordIndex = attendanceData.indexWhere(
         (a) => a['student_id'] == student.id,
-        orElse: () => {'is_present': -1}, // -1 means no record found
       );
-      // Default to present if no record exists
-      fetchedAttendance[student.id] =
-          record['is_present'] == 1 || record['is_present'] == -1;
+
+      bool isPresent;
+      if (recordIndex != -1) {
+        // Attendance record exists: use its value
+        isPresent = attendanceData[recordIndex]['is_present'] == 1;
+      } else {
+        // No attendance record exists for this date: default to present (true)
+        isPresent = true;
+      }
+      fetchedAttendance[student.id] = isPresent;
     }
 
     setState(() {
@@ -68,22 +99,22 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
   }
 
   Future<void> _saveAttendance() async {
-    // Corrected: Create a list of AttendanceRecord objects
     final List<AttendanceRecord> records = [];
     final formattedDate = _selectedDate.toString().split(' ')[0];
+    final sectionId = widget.section.id!; // Assert not null here
 
     _attendanceStatus.forEach((studentId, isPresent) {
       records.add(
         AttendanceRecord(
           studentId: studentId,
-          sectionId: widget.section.id!,
-          date: formattedDate,
+          sectionId: sectionId,
+          aDate: formattedDate,
           isPresent: isPresent,
+          classType: _selectedClassType, // NEW: Include the selected class type
         ),
       );
     });
 
-    // This line is now correct, as 'records' is the right type
     await dbHelper.insertOrUpdateAttendance(records);
 
     if (mounted) {
@@ -125,6 +156,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                   padding: const EdgeInsets.all(8.0),
                   child: Row(
                     children: [
+                      // Date Selector
                       const Icon(Icons.calendar_today, color: Colors.blue),
                       const SizedBox(width: 8),
                       TextButton(
@@ -138,14 +170,47 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                           ),
                         ),
                       ),
+                      const Spacer(),
+
+                      // 2. NEW: Class Type Dropdown
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: _selectedClassType,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                            ),
+                            labelText: 'Class Type',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Theory',
+                              child: Text('Theory'),
+                            ),
+                            DropdownMenuItem(value: 'Lab', child: Text('Lab')),
+                          ],
+                          onChanged: (String? newValue) {
+                            if (newValue != null) {
+                              setState(() {
+                                _selectedClassType = newValue;
+                              });
+                              _fetchStudentsAndAttendance(); // Refetch students and attendance for new type
+                            }
+                          },
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                // Attendance List
                 Expanded(
                   child: ListView.builder(
                     itemCount: _students.length,
                     itemBuilder: (context, index) {
                       final student = _students[index];
+                      // Default to true (present) if status is missing
                       final isPresent = _attendanceStatus[student.id] ?? true;
                       return ListTile(
                         leading: Checkbox(
@@ -161,6 +226,10 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                         trailing: IconButton(
                           icon: const Icon(Icons.history, color: Colors.blue),
                           onPressed: () {
+                            // NOTE: Since StudentHistoryScreen now requires sectionId,
+                            // we pass it via arguments or directly to the constructor
+                            // if you update your routing.
+                            // For simplicity, sticking to the original argument passing style:
                             Navigator.of(context).pushNamed(
                               StudentHistoryScreen.routeName,
                               arguments: student,

@@ -1,6 +1,8 @@
+// lib/screens/cr/qr_generation_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'dart:convert'; // For jsonEncode
+import 'dart:convert';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/services/database_helper.dart';
 
@@ -16,9 +18,13 @@ class QRGenerationScreen extends StatefulWidget {
 class _QRGenerationScreenState extends State<QRGenerationScreen> {
   List<Section> _sections = [];
   Section? _selectedSection;
+  String? _selectedClassType; // ADDED: State to hold selected class type
   String _qrData = '';
   bool _isLoading = false;
   String? _errorMessage;
+
+  // Added a GlobalKey for the Form to validate the dropdowns
+  final _formKey = GlobalKey<FormState>();
 
   @override
   void initState() {
@@ -51,10 +57,11 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
   }
 
   Future<void> _generateQrCode() async {
-    if (_selectedSection == null) {
+    // Check if both section and class type are selected
+    if (_selectedSection == null || _selectedClassType == null) {
       setState(() {
         _qrData = '';
-        _errorMessage = 'Please select a section first.';
+        _errorMessage = 'Please select both a section and a class type first.';
       });
       return;
     }
@@ -67,13 +74,17 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
 
     try {
       final dbHelper = DatabaseHelper();
-      final studentsData = await dbHelper.getStudentsBySection(
+
+      // FIX: Pass the required second argument: _selectedClassType
+      final studentsData = await dbHelper.getStudentsBySectionAndClass(
         _selectedSection!.id!,
+        _selectedClassType!,
       );
+
       if (studentsData.isEmpty) {
         setState(() {
           _errorMessage =
-              'No students found for this section. Add students before generating QR.';
+              'No students found for this section\'s $_selectedClassType class. Add students before generating QR.';
           _isLoading = false;
         });
         return;
@@ -85,9 +96,11 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
         return {'id': student.id, 'name': student.name};
       }).toList();
 
+      // NEW: Include class_type in the QR payload
       final Map<String, dynamic> dataToEncode = {
         'section_id': _selectedSection!.id,
         'section_name': _selectedSection!.name,
+        'class_type': _selectedClassType,
         'students': studentListForQR,
       };
 
@@ -112,79 +125,118 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       appBar: AppBar(title: const Text('Generate QR Code for Section')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            DropdownButtonFormField<Section>(
-              value: _selectedSection,
-              decoration: const InputDecoration(
-                labelText: 'Select Section',
-                border: OutlineInputBorder(),
+        child: Form(
+          // Use a Form widget for validation
+          key: _formKey,
+          child: Column(
+            children: [
+              // 1. Section Dropdown (Unchanged)
+              DropdownButtonFormField<Section>(
+                value: _selectedSection,
+                decoration: const InputDecoration(
+                  labelText: 'Select Section',
+                  border: OutlineInputBorder(),
+                ),
+                items: _sections.map((Section section) {
+                  return DropdownMenuItem<Section>(
+                    value: section,
+                    child: Text(section.name),
+                  );
+                }).toList(),
+                onChanged: (Section? newValue) {
+                  setState(() {
+                    _selectedSection = newValue;
+                    _qrData = ''; // Clear QR when section changes
+                    _errorMessage = null;
+                  });
+                },
+                validator: (value) {
+                  if (value == null) {
+                    return 'Please select a section.';
+                  }
+                  return null;
+                },
               ),
-              items: _sections.map((Section section) {
-                return DropdownMenuItem<Section>(
-                  value: section,
-                  child: Text(section.name),
-                );
-              }).toList(),
-              onChanged: (Section? newValue) {
-                setState(() {
-                  _selectedSection = newValue;
-                  _qrData = ''; // Clear QR when section changes
-                  _errorMessage = null;
-                });
-              },
-              validator: (value) {
-                if (value == null) {
-                  return 'Please select a section.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 20),
-            _isLoading
-                ? const CircularProgressIndicator()
-                : ElevatedButton(
-                    onPressed: _generateQrCode,
-                    child: const Text('Generate QR Code'),
-                  ),
-            const SizedBox(height: 20),
-            if (_errorMessage != null)
-              Text(
-                _errorMessage!,
-                style: const TextStyle(color: Colors.red),
-                textAlign: TextAlign.center,
+              const SizedBox(height: 20),
+
+              // 2. Class Type Dropdown (NEW)
+              DropdownButtonFormField<String>(
+                value: _selectedClassType,
+                decoration: const InputDecoration(
+                  labelText: 'Select Class Type',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'Theory', child: Text('Theory')),
+                  DropdownMenuItem(value: 'Lab', child: Text('Lab')),
+                ],
+                onChanged: (String? newValue) {
+                  setState(() {
+                    _selectedClassType = newValue;
+                    _qrData = ''; // Clear QR when type changes
+                    _errorMessage = null;
+                  });
+                },
+                validator: (value) {
+                  if (value == null) {
+                    return 'Please select a class type.';
+                  }
+                  return null;
+                },
               ),
-            if (_qrData.isNotEmpty)
-              Expanded(
-                child: Center(
-                  child: QrImageView(
-                    data: _qrData,
-                    version: QrVersions.auto,
-                    size: 250.0,
-                    gapless: false,
-                    errorStateBuilder: (cxt, err) {
-                      return Container(
-                        child: Center(
+              const SizedBox(height: 20),
+
+              // 3. Generate Button
+              _isLoading
+                  ? const CircularProgressIndicator()
+                  : ElevatedButton(
+                      onPressed: () {
+                        if (_formKey.currentState!.validate()) {
+                          _generateQrCode();
+                        }
+                      },
+                      child: const Text('Generate QR Code'),
+                    ),
+
+              const SizedBox(height: 20),
+
+              // ... (Error Message and QR View remain the same)
+              if (_errorMessage != null)
+                Text(
+                  _errorMessage!,
+                  style: const TextStyle(color: Colors.red),
+                  textAlign: TextAlign.center,
+                ),
+              if (_qrData.isNotEmpty)
+                Expanded(
+                  child: Center(
+                    child: QrImageView(
+                      data: _qrData,
+                      version: QrVersions.auto,
+                      size: 250.0,
+                      gapless: false,
+                      errorStateBuilder: (cxt, err) {
+                        return const Center(
                           child: Text(
-                            'Uh oh! Something went wrong :($err)',
+                            'Uh oh! Something went wrong :(',
                             textAlign: TextAlign.center,
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-            if (_qrData.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Text(
-                  'Teacher can scan this QR code to import student list.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
+              if (_qrData.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Text(
+                    'Teacher can scan this QR code to import student list for the specific class type.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

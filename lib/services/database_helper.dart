@@ -1,3 +1,4 @@
+// lib/services/database_helper.dart
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:attendant/models/section.dart';
@@ -6,12 +7,14 @@ import 'package:attendant/models/attendance_record.dart';
 
 class DatabaseHelper {
   static Database? _database;
+  // Reverting to original name but keeping a high version to ensure upgrade attempts are correct
   static const String dbName = 'attendant.db';
-  static const int dbVersion = 2; // Incremented database version
+  static const int dbVersion = 5; // Incrementing version again for safety
 
   // Table names
   static const String tableSections = 'sections';
   static const String tableStudents = 'students';
+  static const String tableEnrollments = 'enrollments';
   static const String tableAttendance = 'attendance';
 
   Future<Database> get database async {
@@ -20,18 +23,34 @@ class DatabaseHelper {
     return _database!;
   }
 
+  // New method for manual database deletion (for debugging/reset)
+  Future<void> resetDatabase() async {
+    String path = join(await getDatabasesPath(), dbName);
+    await databaseFactory.deleteDatabase(path);
+    _database = null; // Clear the in-memory reference
+    print('Database file manually deleted at $path');
+  }
+
   Future<Database> initDb() async {
     String path = join(await getDatabasesPath(), dbName);
+
+    // Use factory to open the database with the recommended transaction settings
     return await openDatabase(
       path,
       version: dbVersion,
+      onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
   }
 
+  // Explicitly enable foreign key constraints immediately
+  Future _onConfigure(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
   Future<void> _onCreate(Database db, int version) async {
-    // Create Sections table with the new 'semester' column
+    // 1. Create Sections table
     await db.execute('''
       CREATE TABLE $tableSections(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,45 +60,57 @@ class DatabaseHelper {
       )
     ''');
 
-    // Create Students table
+    // 2. Create Students table
     await db.execute('''
       CREATE TABLE $tableStudents(
         id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        section_id INTEGER NOT NULL,
-        FOREIGN KEY (section_id) REFERENCES $tableSections (id) ON DELETE CASCADE
+        name TEXT NOT NULL
       )
     ''');
 
-    // Create Attendance table
+    // 3. Create Enrollments table (NEW linking table with class_type)
     await db.execute('''
-      CREATE TABLE $tableAttendance(
+      CREATE TABLE $tableEnrollments(
         student_id TEXT NOT NULL,
         section_id INTEGER NOT NULL,
-        date TEXT NOT NULL, -- YYYY-MM-DD format
-        is_present INTEGER NOT NULL, -- 0 for absent, 1 for present
-        PRIMARY KEY (student_id, section_id, date),
+        class_type TEXT NOT NULL,
+        PRIMARY KEY (student_id, section_id, class_type),
         FOREIGN KEY (student_id) REFERENCES $tableStudents (id) ON DELETE CASCADE,
         FOREIGN KEY (section_id) REFERENCES $tableSections (id) ON DELETE CASCADE
       )
     ''');
+
+    // 4. Create Attendance table (ADDED class_type)
+    await db.execute(
+      'CREATE TABLE $tableAttendance('
+      'student_id TEXT NOT NULL,'
+      'section_id INTEGER NOT NULL,'
+      'class_type TEXT NOT NULL,'
+      'a_date TEXT NOT NULL,' // <-- Using the simple name
+      'is_present INTEGER NOT NULL,'
+      'PRIMARY KEY (student_id, section_id, class_type, a_date),' // <-- Simple key
+      'FOREIGN KEY (student_id) REFERENCES $tableStudents (id) ON DELETE CASCADE,'
+      'FOREIGN KEY (section_id) REFERENCES $tableSections (id) ON DELETE CASCADE'
+      ')',
+    );
   }
 
-  // Add onUpgrade method to handle database changes
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      // Add the 'semester' column to the 'sections' table
-      await db.execute(
-        'ALTER TABLE $tableSections ADD COLUMN semester TEXT NOT NULL DEFAULT \'unknown\'',
-      );
-      // Update the unique constraint
-      await db.execute(
-        'CREATE UNIQUE INDEX name_semester_unique ON $tableSections(name, semester)',
-      );
+    // For large schema changes (V3 to V5), the safest option is dropping and recreating tables.
+    // WARNING: This will delete all user data if you didn't manually handle migration.
+    if (oldVersion < 5) {
+      await db.execute('DROP TABLE IF EXISTS $tableAttendance');
+      await db.execute('DROP TABLE IF EXISTS $tableEnrollments');
+      await db.execute('DROP TABLE IF EXISTS $tableStudents');
+      await db.execute('DROP TABLE IF EXISTS $tableSections');
+      await _onCreate(db, newVersion);
     }
   }
 
+  // -------------------------------------------------------------------
   // --- Section Operations ---
+  // -------------------------------------------------------------------
+
   Future<int?> insertSection(Section section) async {
     final db = await database;
     try {
@@ -89,8 +120,8 @@ class DatabaseHelper {
         conflictAlgorithm: ConflictAlgorithm.fail,
       );
     } on DatabaseException catch (e) {
-      if (e.isUniqueConstraintError()) {
-        return 0; // Return 0 for unique constraint error
+      if (e.toString().contains('UNIQUE constraint failed')) {
+        return 0;
       }
       rethrow;
     }
@@ -102,54 +133,85 @@ class DatabaseHelper {
     return List.generate(maps.length, (i) => Section.fromMap(maps[i]));
   }
 
-  Future<Section?> getSectionById(int sectionId) async {
-    final db = await database;
-    List<Map<String, dynamic>> result = await db.query(
-      tableSections,
-      where: 'id = ?',
-      whereArgs: [sectionId],
-    );
-    return result.isNotEmpty ? Section.fromMap(result.first) : null;
-  }
-
-  Future<int> updateSection(Section section) async {
-    final db = await database;
-    return await db.update(
-      tableSections,
-      section.toMap(),
-      where: 'id = ?',
-      whereArgs: [section.id],
-    );
-  }
-
   Future<int> deleteSection(int id) async {
     final db = await database;
     return await db.delete(tableSections, where: 'id = ?', whereArgs: [id]);
   }
 
-  // --- Student Operations ---
+  // -------------------------------------------------------------------
+  // --- Student & Enrollment Operations ---
+  // -------------------------------------------------------------------
+
   Future<void> insertStudents(List<Student> students) async {
     final db = await database;
     await db.transaction((txn) async {
       for (var student in students) {
-        await txn.insert(
-          tableStudents,
-          student.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await txn.insert(tableStudents, {
+          'id': student.id,
+          'name': student.name,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
     });
   }
 
-  Future<List<Student>> getStudentsBySection(int sectionId) async {
+  Future<void> enrollStudent(
+    String studentId,
+    int sectionId,
+    String classType,
+  ) async {
     final db = await database;
-    final List<Map<String, dynamic>> maps = await db.query(
-      tableStudents,
-      where: 'section_id = ?',
-      whereArgs: [sectionId],
-      orderBy: 'name ASC',
+    await db.insert(tableEnrollments, {
+      'student_id': studentId,
+      'section_id': sectionId,
+      'class_type': classType,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> insertEnrollments(
+    List<Student> students,
+    int sectionId,
+    String classType,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (var student in students) {
+        // 1. Ensure the student exists
+        await txn.insert(tableStudents, {
+          'id': student.id,
+          'name': student.name,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+        // 2. Insert the enrollment record
+        await txn.insert(tableEnrollments, {
+          'student_id': student.id,
+          'section_id': sectionId,
+          'class_type': classType,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  Future<List<Student>> getStudentsBySectionAndClass(
+    int sectionId,
+    String classType,
+  ) async {
+    final db = await database;
+    final List<Map<String, dynamic>> maps = await db.rawQuery(
+      '''
+      SELECT s.id, s.name
+      FROM $tableStudents s
+      INNER JOIN $tableEnrollments e
+      ON s.id = e.student_id
+      WHERE e.section_id = ? AND e.class_type = ?
+      ORDER BY s.name ASC
+    ''',
+      [sectionId, classType],
     );
     return List.generate(maps.length, (i) => Student.fromMap(maps[i]));
+  }
+
+  Future<List<Student>> getStudentsBySection(int sectionId) async {
+    return getStudentsBySectionAndClass(sectionId, 'Theory');
   }
 
   Future<List<Student>> getAllStudents() async {
@@ -161,22 +223,10 @@ class DatabaseHelper {
     return List.generate(maps.length, (i) => Student.fromMap(maps[i]));
   }
 
-  Future<int> updateStudent(Student student) async {
-    final db = await database;
-    return await db.update(
-      tableStudents,
-      student.toMap(),
-      where: 'id = ?',
-      whereArgs: [student.id],
-    );
-  }
+  // -------------------------------------------------------------------
+  // --- Attendance Operations (Modified to include classType) ---
+  // -------------------------------------------------------------------
 
-  Future<int> deleteStudent(String id) async {
-    final db = await database;
-    return await db.delete(tableStudents, where: 'id = ?', whereArgs: [id]);
-  }
-
-  // --- Attendance Operations ---
   Future<void> insertOrUpdateAttendance(
     List<AttendanceRecord> attendanceRecords,
   ) async {
@@ -192,33 +242,48 @@ class DatabaseHelper {
     });
   }
 
-  Future<List<Map<String, dynamic>>> getAttendanceForDate(
+  Future<List<Map<String, dynamic>>> getAttendanceForDateAndClass(
     int sectionId,
+    String classType,
     String date,
   ) async {
     final db = await database;
+
     return await db.rawQuery(
       '''
       SELECT s.id as student_id, s.name as student_name, a.is_present
       FROM $tableStudents s
-      LEFT JOIN $tableAttendance a ON s.id = a.student_id AND s.section_id = a.section_id AND a.date = ?
-      WHERE s.section_id = ?
+      INNER JOIN $tableEnrollments e ON s.id = e.student_id
+      LEFT JOIN $tableAttendance a ON 
+          s.id = a.student_id AND 
+          e.section_id = a.section_id AND 
+          e.class_type = a.class_type AND 
+          a.a_date = ?
+      WHERE e.section_id = ? AND e.class_type = ?
       ORDER BY s.name ASC
     ''',
-      [date, sectionId],
+      [date, sectionId, classType],
     );
   }
 
-  Future<List<Map<String, dynamic>>> getStudentAttendanceHistory(
+  Future<List<Map<String, dynamic>>> getAttendanceForDate(
+    int sectionId,
+    String date,
+  ) async {
+    return getAttendanceForDateAndClass(sectionId, 'Theory', date);
+  }
+
+  Future<List<Map<String, dynamic>>> getStudentAttendanceHistoryByClass(
     String studentId,
     int sectionId,
+    String classType,
   ) async {
     final db = await database;
     return await db.query(
       tableAttendance,
-      where: 'student_id = ? AND section_id = ?',
-      whereArgs: [studentId, sectionId],
-      orderBy: 'date DESC',
+      where: 'student_id = ? AND section_id = ? AND class_type = ?',
+      whereArgs: [studentId, sectionId, classType],
+      orderBy: 'a_date DESC',
     );
   }
 }

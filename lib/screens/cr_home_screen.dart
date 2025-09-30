@@ -1,3 +1,5 @@
+// lib/screens/cr_home_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:attendant/services/auth_service.dart';
@@ -5,7 +7,7 @@ import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/cr/qr_generation_screen.dart';
-import 'package:attendant/screens/cr/manage_students_screen.dart'; // Import the new screen
+import 'package:attendant/screens/cr/manage_students_screen.dart';
 
 class CRHomeScreen extends StatefulWidget {
   static const routeName = '/cr-home';
@@ -33,9 +35,48 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
     });
     final sectionsData = await dbHelper.getSections();
     setState(() {
-      // Corrected line: Assign sectionsData directly.
       _sections = sectionsData;
       _isLoading = false;
+    });
+  }
+
+  // NEW FUNCTION: Prompts user to choose Theory or Lab before managing students
+  void _showManageStudentsOptions(Section section) {
+    showDialog<String>(
+      context: context,
+      builder: (BuildContext context) {
+        return SimpleDialog(
+          title: Text('Manage Students for ${section.name}'),
+          children: <Widget>[
+            SimpleDialogOption(
+              onPressed: () {
+                Navigator.pop(context, 'Theory');
+              },
+              child: const Text('Theory Class Students'),
+            ),
+            SimpleDialogOption(
+              onPressed: () {
+                Navigator.pop(context, 'Lab');
+              },
+              child: const Text('Lab Class Students'),
+            ),
+          ],
+        );
+      },
+    ).then((classType) {
+      if (classType != null) {
+        // Only navigate if a class type was selected
+        Navigator.of(context)
+            .push(
+              MaterialPageRoute(
+                builder: (ctx) => ManageStudentsScreen(
+                  section: section,
+                  classType: classType, // Pass the selected class type
+                ),
+              ),
+            )
+            .then((_) => _fetchSections());
+      }
     });
   }
 
@@ -96,15 +137,18 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _sections.isEmpty
+          ? const Center(child: CircularProgressIndicator()) // 1. If Loading
+          : _sections
+                .isEmpty // 2. If Not Loading, check if empty
           ? const Center(
+              // 3. If Empty, show message (FIXED)
               child: Text(
                 'No sections found. Add a section using the button below.',
                 textAlign: TextAlign.center,
               ),
             )
           : RefreshIndicator(
+              // 4. If Not Empty, show the list
               onRefresh: _fetchSections,
               child: ListView.builder(
                 itemCount: _sections.length,
@@ -124,15 +168,8 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
                       subtitle: Text('ID: ${section.id}'),
                       trailing: const Icon(Icons.arrow_forward_ios),
                       onTap: () {
-                        // This is the corrected code to navigate
-                        Navigator.of(context)
-                            .push(
-                              MaterialPageRoute(
-                                builder: (ctx) =>
-                                    ManageStudentsScreen(section: section),
-                              ),
-                            )
-                            .then((_) => _fetchSections());
+                        // Call the new function to select class type
+                        _showManageStudentsOptions(section);
                       },
                     ),
                   );

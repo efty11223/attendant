@@ -1,3 +1,5 @@
+// lib/screens/attendance_history_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:attendant/models/section.dart';
@@ -17,6 +19,7 @@ class AttendanceHistoryScreen extends StatefulWidget {
 class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   List<Section> _sections = [];
   Section? _selectedSection;
+  String? _selectedClassType; // ADDED: State for selected class type
   DateTime _selectedDate = DateTime.now();
   List<Map<String, dynamic>> _attendanceRecords =
       []; // student_id, student_name, is_present
@@ -45,7 +48,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
               'No sections found. Please import a section using QR scanner.';
         } else {
           _selectedSection = _sections.first; // Auto-select first section
-          _fetchAttendanceHistory();
+          // Do NOT auto-select class type, let the user choose
+          // We will attempt a fetch, which will likely fail until class type is chosen.
         }
       });
     } catch (e) {
@@ -57,7 +61,14 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   }
 
   Future<void> _fetchAttendanceHistory() async {
-    if (_selectedSection == null) return;
+    // UPDATED: Must have both section and class type selected
+    if (_selectedSection == null || _selectedClassType == null) {
+      setState(() {
+        _attendanceRecords = [];
+        _errorMessage = 'Please select both a Section and a Class Type.';
+      });
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -67,16 +78,21 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
 
     try {
       final dbHelper = DatabaseHelper();
-      final records = await dbHelper.getAttendanceForDate(
+
+      // UPDATED: Assuming your DB helper function is now `getAttendanceForDateAndClass`
+      // and accepts the new `classType` parameter.
+      final records = await dbHelper.getAttendanceForDateAndClass(
         _selectedSection!.id!,
+        _selectedClassType!, // NEW: Pass the class type
         DateFormat('yyyy-MM-dd').format(_selectedDate),
       );
+
       setState(() {
         _attendanceRecords = records;
         _isLoading = false;
         if (_attendanceRecords.isEmpty) {
           _errorMessage =
-              'No attendance records found for this date and section.';
+              'No attendance records found for this date, section, and class type.';
         }
       });
     } catch (e) {
@@ -112,6 +128,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
+            // 1. Section Dropdown (Unchanged logic)
             DropdownButtonFormField<Section>(
               value: _selectedSection,
               decoration: const InputDecoration(
@@ -138,6 +155,34 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
               },
             ),
             const SizedBox(height: 16),
+
+            // 2. Class Type Dropdown (NEW)
+            DropdownButtonFormField<String>(
+              value: _selectedClassType,
+              decoration: const InputDecoration(
+                labelText: 'Select Class Type',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'Theory', child: Text('Theory')),
+                DropdownMenuItem(value: 'Lab', child: Text('Lab')),
+              ],
+              onChanged: (String? newValue) {
+                setState(() {
+                  _selectedClassType = newValue;
+                });
+                _fetchAttendanceHistory(); // Fetch history for new class type
+              },
+              validator: (value) {
+                if (value == null) {
+                  return 'Please select a class type.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Date Selection (Unchanged)
             Row(
               children: [
                 Expanded(
@@ -154,6 +199,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
               ],
             ),
             const SizedBox(height: 20),
+
+            // ... (Rest of the code remains the same)
             if (_errorMessage != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8.0),

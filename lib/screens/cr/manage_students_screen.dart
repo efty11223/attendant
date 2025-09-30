@@ -6,8 +6,13 @@ import 'package:attendant/services/database_helper.dart';
 class ManageStudentsScreen extends StatefulWidget {
   static const routeName = '/manage-students';
   final Section section;
+  final String classType;
 
-  const ManageStudentsScreen({super.key, required this.section});
+  const ManageStudentsScreen({
+    super.key,
+    required this.section,
+    required this.classType,
+  });
 
   @override
   State<ManageStudentsScreen> createState() => _ManageStudentsScreenState();
@@ -28,8 +33,9 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
     setState(() {
       _isLoading = true;
     });
-    final studentsData = await _dbHelper.getStudentsBySection(
+    final studentsData = await _dbHelper.getStudentsBySectionAndClass(
       widget.section.id!,
+      widget.classType,
     );
     setState(() {
       _students = studentsData;
