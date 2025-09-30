@@ -28,23 +28,38 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
     _fetchAttendanceHistory();
   }
 
+  // lib/screens/student_history_screen.dart (Corrected Fetch Function)
+
   Future<void> _fetchAttendanceHistory() async {
+    // Check if mounted before the first setState
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _attendanceRecords = [];
     });
 
-    // FIX: Use the null assertion operator '!' on sectionId to assert it is not null.
-    final records = await dbHelper.getStudentAttendanceHistoryByClass(
-      widget.student.id,
-      widget.student.sectionId!, // <-- FIX APPLIED HERE
-      _selectedClassType,
-    );
+    try {
+      final records = await dbHelper.getStudentAttendanceHistoryByClass(
+        widget.student.id,
+        widget.student.sectionId!,
+        _selectedClassType,
+      );
 
-    setState(() {
-      _attendanceRecords = records;
-      _isLoading = false;
-    });
+      // Check if mounted again before the final setState
+      if (!mounted) return;
+
+      setState(() {
+        _attendanceRecords = records;
+        _isLoading = false;
+      });
+    } catch (e) {
+      // Handle error logging here if needed
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -93,7 +108,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
                       itemCount: _attendanceRecords.length,
                       itemBuilder: (context, index) {
                         final record = _attendanceRecords[index];
-                        final date = record['date'];
+                        final date = record['a_date'];
                         final isPresent = record['is_present'] == 1;
 
                         return Card(

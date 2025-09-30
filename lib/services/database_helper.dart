@@ -198,7 +198,7 @@ class DatabaseHelper {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.rawQuery(
       '''
-      SELECT s.id, s.name
+      SELECT s.id, s.name, e.section_id as section_id
       FROM $tableStudents s
       INNER JOIN $tableEnrollments e
       ON s.id = e.student_id
