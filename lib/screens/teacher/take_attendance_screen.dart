@@ -17,7 +17,7 @@ class TakeAttendanceScreen extends StatefulWidget {
 }
 
 class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
-  final dbHelper = DatabaseHelper();
+  final db = DatabaseHelper.instance;
   List<Student> _students = [];
   Map<String, bool> _attendanceStatus = {};
   bool _isLoading = true;
@@ -52,7 +52,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
     });
 
     // UPDATED: Use the new method to get students filtered by section AND class type
-    final studentsData = await dbHelper.getStudentsBySectionAndClass(
+    final studentsData = await db.getStudentsBySectionAndClass(
       sectionId,
       _selectedClassType, // NEW: Pass the selected class type
     );
@@ -60,7 +60,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
     final formattedDate = _selectedDate.toString().split(' ')[0];
 
     // UPDATED: Use the new method to get attendance filtered by section, date AND class type
-    final attendanceData = await dbHelper.getAttendanceForDateAndClass(
+    final attendanceData = await db.getAttendanceForDateAndClass(
       sectionId,
       _selectedClassType, // NEW: Pass the selected class type
       formattedDate,
@@ -115,7 +115,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
       );
     });
 
-    await dbHelper.insertOrUpdateAttendance(records);
+    await db.insertOrUpdateAttendance(records);
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

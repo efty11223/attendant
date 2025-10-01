@@ -14,6 +14,9 @@ class EnrollStudentsScreen extends StatefulWidget {
 }
 
 class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
+  // 🎯 FIX 1: Use the DatabaseHelper Singleton instance once as a class field
+  final db = DatabaseHelper.instance;
+
   // Use a class type list for the dropdown
   final List<String> _classTypes = ['Theory', 'Lab'];
   String? _selectedClassType;
@@ -53,8 +56,8 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     setState(() {
       _isLoading = true;
     });
-    final dbHelper = DatabaseHelper();
-    final sectionsData = await dbHelper.getSections();
+    // 🎯 FIX 2: Use the class field 'db'
+    final sectionsData = await db.getSections();
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
@@ -84,6 +87,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
   // NEW/UPDATED LOGIC: Handles both section creation and student enrollment
   Future<void> _saveSectionAndStudents() async {
+    // We use validate on the main fields (Section/Class Type)
     if (!_formKey.currentState!.validate() || _selectedClassType == null) {
       return;
     }
@@ -91,7 +95,6 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       _isLoading = true;
     });
 
-    final dbHelper = DatabaseHelper();
     int? sectionId;
 
     if (_selectedSection == null) {
@@ -100,7 +103,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         name: _sectionNameController.text.trim(),
         semester: _semesterController.text.trim(),
       );
-      sectionId = await dbHelper.insertSection(newSection);
+      sectionId = await db.insertSection(newSection); // Use 'db'
 
       if (sectionId == 0) {
         if (mounted) {
@@ -138,19 +141,18 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
           const SnackBar(content: Text('Please add at least one student.')),
         );
       }
-      // If we created a new section but added no students, you may want to delete the section,
-      // but we'll keep it simple for now and rely on the delete button.
       setState(() => _isLoading = false);
       return;
     }
 
     try {
-      // 3. Insert Students (base record, ignoring sectionId) and Enrollments
-      // We use the new combined method
-      await dbHelper.insertEnrollments(
+      // 3. Insert Students (base record) and Enrollments
+      // 🎯 FIX: Changed to bulkInsertEnrollments and passed [_selectedClassType!]
+      // to match the updated, robust function signature in DatabaseHelper.
+      await db.bulkInsertEnrollments(
         students,
         sectionId!,
-        _selectedClassType!,
+        [_selectedClassType!], // Pass as a single-item List
       );
 
       if (mounted) {
@@ -166,13 +168,15 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       // Reset UI state
       _sectionNameController.clear();
       _semesterController.clear();
-      _studentNameControllers.forEach((c) => c.clear());
-      _studentIdControllers.forEach((c) => c.clear());
+      _studentNameControllers.first.clear();
+      _studentIdControllers.first.clear();
 
       setState(() {
         _selectedSection = null;
-        _studentNameControllers.removeRange(1, _studentNameControllers.length);
-        _studentIdControllers.removeRange(1, _studentIdControllers.length);
+        // Clean up extra rows while keeping the first one.
+        while (_studentNameControllers.length > 1) {
+          _removeStudentRow(_studentNameControllers.length - 1);
+        }
       });
       _fetchSections(); // Refresh the section list
     } catch (e) {
@@ -188,23 +192,16 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     }
   }
 
-  // NOTE: The Edit Existing Students tab still relies on the old Student model with sectionId.
-  // This part needs a full refactor to handle the many-to-many relationship,
-  // but for now, we will comment out the functionality that breaks.
-
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 1, // Reduced to 1 tab for enrollment only
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Enroll Students')),
-        body: _buildEnrollNewTab(),
-      ),
+    // 🎯 FIX 4: Removed unnecessary DefaultTabController wrapper
+    return Scaffold(
+      appBar: AppBar(title: const Text('Enroll Students')),
+      body: _buildEnrollNewTab(),
     );
   }
 
   Widget _buildEnrollNewTab() {
-    // ... (Your existing buildEnrollNewTab logic, with the class type dropdown added)
     bool isCreatingNewSection = _selectedSection == null;
 
     final List<Section> sectionsWithNewOption = [
@@ -259,7 +256,8 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                       enabled: isCreatingNewSection,
                     ),
                     validator: (value) {
-                      if (isCreatingNewSection && value!.isEmpty) {
+                      if (isCreatingNewSection &&
+                          (value == null || value.trim().isEmpty)) {
                         return 'Please enter a section name.';
                       }
                       return null;
@@ -274,7 +272,8 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                       enabled: isCreatingNewSection,
                     ),
                     validator: (value) {
-                      if (isCreatingNewSection && value!.isEmpty) {
+                      if (isCreatingNewSection &&
+                          (value == null || value.trim().isEmpty)) {
                         return 'Please enter a semester.';
                       }
                       return null;
@@ -311,6 +310,8 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   ...List.generate(_studentNameControllers.length, (index) {
+                    final isRowMandatory = index == 0;
+
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8.0),
                       child: Row(
@@ -323,8 +324,13 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                                 labelText: 'Student Name ${index + 1}',
                                 border: const OutlineInputBorder(),
                               ),
-                              validator: (value) =>
-                                  value!.isEmpty ? 'Required' : null,
+                              validator: (value) {
+                                if (isRowMandatory &&
+                                    (value == null || value.trim().isEmpty)) {
+                                  return 'Required';
+                                }
+                                return null;
+                              },
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -336,17 +342,27 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                                 labelText: 'Student ID ${index + 1}',
                                 border: const OutlineInputBorder(),
                               ),
-                              validator: (value) =>
-                                  value!.isEmpty ? 'Required' : null,
+                              validator: (value) {
+                                if (isRowMandatory &&
+                                    (value == null || value.trim().isEmpty)) {
+                                  return 'Required';
+                                }
+                                return null;
+                              },
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.remove_circle,
-                              color: Colors.red,
+                          // Only allow removal if there is more than one row
+                          if (_studentNameControllers.length > 1)
+                            IconButton(
+                              icon: const Icon(
+                                Icons.remove_circle,
+                                color: Colors.red,
+                              ),
+                              onPressed: () => _removeStudentRow(index),
                             ),
-                            onPressed: () => _removeStudentRow(index),
-                          ),
+                          // Placeholder for alignment
+                          if (_studentNameControllers.length == 1)
+                            const SizedBox(width: 48),
                         ],
                       ),
                     );

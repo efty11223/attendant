@@ -16,14 +16,16 @@ class QRGenerationScreen extends StatefulWidget {
 }
 
 class _QRGenerationScreenState extends State<QRGenerationScreen> {
+  // FIX 1: Define the DatabaseHelper singleton instance as a class field
+  final db = DatabaseHelper.instance;
+
   List<Section> _sections = [];
   Section? _selectedSection;
-  String? _selectedClassType; // ADDED: State to hold selected class type
+  String? _selectedClassType;
   String _qrData = '';
   bool _isLoading = false;
   String? _errorMessage;
 
-  // Added a GlobalKey for the Form to validate the dropdowns
   final _formKey = GlobalKey<FormState>();
 
   @override
@@ -38,8 +40,8 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       _errorMessage = null;
     });
     try {
-      final dbHelper = DatabaseHelper();
-      final sectionsData = await dbHelper.getSections();
+      // FIX 2: Use the class field 'db' instead of an undefined local variable
+      final sectionsData = await db.getSections();
       setState(() {
         _sections = sectionsData;
         _isLoading = false;
@@ -57,11 +59,12 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
   }
 
   Future<void> _generateQrCode() async {
-    // Check if both section and class type are selected
+    // Validation is handled by the Form key now, but this provides a fallback UI error.
     if (_selectedSection == null || _selectedClassType == null) {
       setState(() {
         _qrData = '';
-        _errorMessage = 'Please select both a section and a class type first.';
+        // The Form validation handles the specific error messages for the fields.
+        _errorMessage = 'Please select both a section and a class type.';
       });
       return;
     }
@@ -73,10 +76,8 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
     });
 
     try {
-      final dbHelper = DatabaseHelper();
-
-      // FIX: Pass the required second argument: _selectedClassType
-      final studentsData = await dbHelper.getStudentsBySectionAndClass(
+      // FIX 3: Use the class field 'db' instead of creating a new instance
+      final studentsData = await db.getStudentsBySectionAndClass(
         _selectedSection!.id!,
         _selectedClassType!,
       );
@@ -93,10 +94,11 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       final List<Map<String, dynamic>> studentListForQR = studentsData.map((
         student,
       ) {
+        // Only including ID is sufficient for attendance marking
         return {'id': student.id, 'name': student.name};
       }).toList();
 
-      // NEW: Include class_type in the QR payload
+      // Include all necessary data in the QR payload
       final Map<String, dynamic> dataToEncode = {
         'section_id': _selectedSection!.id,
         'section_name': _selectedSection!.name,
@@ -104,7 +106,6 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
         'students': studentListForQR,
       };
 
-      // Encode the entire object as a JSON string
       String jsonData = jsonEncode(dataToEncode);
 
       setState(() {
@@ -126,11 +127,10 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Form(
-          // Use a Form widget for validation
           key: _formKey,
           child: Column(
             children: [
-              // 1. Section Dropdown (Unchanged)
+              // 1. Section Dropdown
               DropdownButtonFormField<Section>(
                 value: _selectedSection,
                 decoration: const InputDecoration(
@@ -140,7 +140,7 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
                 items: _sections.map((Section section) {
                   return DropdownMenuItem<Section>(
                     value: section,
-                    child: Text(section.name),
+                    child: Text('${section.name} - ${section.semester}'),
                   );
                 }).toList(),
                 onChanged: (Section? newValue) {
@@ -159,7 +159,7 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
               ),
               const SizedBox(height: 20),
 
-              // 2. Class Type Dropdown (NEW)
+              // 2. Class Type Dropdown
               DropdownButtonFormField<String>(
                 value: _selectedClassType,
                 decoration: const InputDecoration(
@@ -200,37 +200,51 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
 
               const SizedBox(height: 20),
 
-              // ... (Error Message and QR View remain the same)
+              // Error Message
               if (_errorMessage != null)
                 Text(
                   _errorMessage!,
                   style: const TextStyle(color: Colors.red),
                   textAlign: TextAlign.center,
                 ),
+
+              // QR View
               if (_qrData.isNotEmpty)
                 Expanded(
                   child: Center(
-                    child: QrImageView(
-                      data: _qrData,
-                      version: QrVersions.auto,
-                      size: 250.0,
-                      gapless: false,
-                      errorStateBuilder: (cxt, err) {
-                        return const Center(
-                          child: Text(
-                            'Uh oh! Something went wrong :(',
-                            textAlign: TextAlign.center,
-                          ),
-                        );
-                      },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        QrImageView(
+                          data: _qrData,
+                          version: QrVersions.auto,
+                          size: 250.0,
+                          gapless: false,
+                          errorStateBuilder: (cxt, err) {
+                            return const Center(
+                              child: Text(
+                                'Uh oh! Something went wrong :(',
+                                textAlign: TextAlign.center,
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Section: ${_selectedSection!.name}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text('Class Type: $_selectedClassType'),
+                      ],
                     ),
                   ),
                 ),
+
               if (_qrData.isNotEmpty)
                 const Padding(
                   padding: EdgeInsets.all(8.0),
                   child: Text(
-                    'Teacher can scan this QR code to import student list for the specific class type.',
+                    'Teacher can scan this QR code to quickly load the student list for this specific class type and section.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),

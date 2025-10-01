@@ -17,6 +17,9 @@ class AttendanceHistoryScreen extends StatefulWidget {
 }
 
 class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
+  // 🎯 FIX 1: Declare the Singleton instance once as a class field (db)
+  final db = DatabaseHelper.instance;
+
   List<Section> _sections = [];
   Section? _selectedSection;
   String? _selectedClassType; // ADDED: State for selected class type
@@ -38,8 +41,8 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
       _errorMessage = null;
     });
     try {
-      final dbHelper = DatabaseHelper();
-      final sectionsData = await dbHelper.getSections();
+      // 🎯 FIX 2: Use the class field 'db' instead of declaring a new local variable
+      final sectionsData = await db.getSections();
       setState(() {
         _sections = sectionsData;
         _isLoading = false;
@@ -77,11 +80,12 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
     });
 
     try {
-      final dbHelper = DatabaseHelper();
+      // 🎯 FIX 3: Removed the unnecessary local declaration 'final db = DatabaseHelper.instance;'
+      // Now using the class field 'db'
 
       // UPDATED: Assuming your DB helper function is now `getAttendanceForDateAndClass`
       // and accepts the new `classType` parameter.
-      final records = await dbHelper.getAttendanceForDateAndClass(
+      final records = await db.getAttendanceForDateAndClass(
         _selectedSection!.id!,
         _selectedClassType!, // NEW: Pass the class type
         DateFormat('yyyy-MM-dd').format(_selectedDate),

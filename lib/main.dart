@@ -10,6 +10,7 @@ import 'package:attendant/screens/cr/qr_generation_screen.dart';
 import 'package:attendant/screens/teacher/qr_scanner_screen.dart';
 import 'package:attendant/screens/teacher/attendance_history_screen.dart';
 import 'package:attendant/screens/teacher/student_history_screen.dart';
+import 'package:attendant/screens/bulk_import_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,7 @@ class MyApp extends StatelessWidget {
         QRScannerScreen.routeName: (ctx) => const QRScannerScreen(),
         AttendanceHistoryScreen.routeName: (ctx) =>
             const AttendanceHistoryScreen(),
+        BulkImportScreen.routeName: (ctx) => const BulkImportScreen(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == StudentHistoryScreen.routeName) {
@@ -91,6 +93,21 @@ class MyApp extends StatelessWidget {
           );
         }
         return null;
+      },
+    );
+  }
+}
+
+class AttendantApp extends StatelessWidget {
+  // ...
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      // ...
+      routes: {
+        // ... existing routes (e.g., '/') ...
+        BulkImportScreen.routeName: (context) =>
+            const BulkImportScreen(), // <-- REGISTER THE ROUTE
       },
     );
   }

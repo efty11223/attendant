@@ -17,7 +17,7 @@ class TeacherHomeScreen extends StatefulWidget {
 }
 
 class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
-  final dbHelper = DatabaseHelper();
+  final db = DatabaseHelper.instance;
   List<Section> _sections = [];
   bool _isLoading = true;
 
@@ -31,7 +31,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     setState(() {
       _isLoading = true;
     });
-    final sectionsData = await dbHelper.getSections();
+    final sectionsData = await db.getSections();
     setState(() {
       _sections = sectionsData;
       _isLoading = false;

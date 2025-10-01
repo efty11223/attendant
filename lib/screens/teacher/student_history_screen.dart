@@ -17,7 +17,7 @@ class StudentHistoryScreen extends StatefulWidget {
 }
 
 class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
-  final dbHelper = DatabaseHelper();
+  final db = DatabaseHelper.instance;
   List<Map<String, dynamic>> _attendanceRecords = [];
   bool _isLoading = true;
   String _selectedClassType = 'Theory'; // Default to 'Theory'
@@ -40,7 +40,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
     });
 
     try {
-      final records = await dbHelper.getStudentAttendanceHistoryByClass(
+      final records = await db.getStudentAttendanceHistoryByClass(
         widget.student.id,
         widget.student.sectionId!,
         _selectedClassType,

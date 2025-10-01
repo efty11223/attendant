@@ -1,0 +1,230 @@
+// lib/screens/bulk_import_screen.dart
+
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:attendant/services/csv_importer.dart';
+import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/models/section.dart'; // 🎯 NEW: Import Section model
+
+class BulkImportScreen extends StatefulWidget {
+  static const routeName = '/bulk-import';
+  const BulkImportScreen({super.key});
+
+  @override
+  State<BulkImportScreen> createState() => _BulkImportScreenState();
+}
+
+class _BulkImportScreenState extends State<BulkImportScreen> {
+  // 🎯 Use the DatabaseHelper Singleton instance
+  final dbHelper = DatabaseHelper.instance;
+
+  final List<String> _targetClassTypes = const ['Theory', 'Lab'];
+
+  // 🎯 REPLACE: Hardcoded Section ID
+  // int _targetSectionId = 1;
+
+  String _statusMessage = 'Select a CSV file to import student data.';
+  bool _isLoading = false;
+
+  // 🎯 NEW: State variables for Section selection
+  List<Section> _sections = [];
+  Section? _selectedSection;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchSections();
+  }
+
+  // 🎯 NEW: Function to fetch all existing sections
+  Future<void> _fetchSections() async {
+    setState(() {
+      _isLoading = true;
+      _statusMessage = 'Loading sections...';
+    });
+    try {
+      final sectionsData = await dbHelper.getSections();
+      setState(() {
+        _sections = sectionsData;
+        // Select the first section by default, if available
+        if (_sections.isNotEmpty) {
+          _selectedSection = _sections.first;
+        }
+        _statusMessage = _sections.isEmpty
+            ? 'No sections found. Please create one before bulk import.'
+            : 'Select a section and a CSV file to import student data.';
+      });
+    } catch (e) {
+      setState(() {
+        _statusMessage = 'Error loading sections: ${e.toString()}';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _pickAndImportFile() async {
+    if (_selectedSection == null) {
+      setState(() {
+        _statusMessage = '❌ Please select a target section first.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _statusMessage = 'Picking file...';
+    });
+
+    try {
+      // 1. Pick File
+      FilePickerResult? result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['csv', 'CSV'], // Only allow CSV files
+        withData: true, // We need the file content
+      );
+
+      if (result == null || result.files.single.bytes == null) {
+        setState(() {
+          _statusMessage = 'File selection cancelled or failed.';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      final PlatformFile file = result.files.single;
+      setState(
+        () => _statusMessage = 'File selected: ${file.name}. Parsing...',
+      );
+
+      // 2. Parse CSV Data
+      final String csvData = utf8.decode(file.bytes!);
+      // Use the ID of the selected section
+      final int targetSectionId = _selectedSection!.id!;
+      final students = CsvImporter.parseStudents(csvData, targetSectionId);
+
+      if (students.isEmpty) {
+        setState(
+          () => _statusMessage = 'No valid student records found in the file.',
+        );
+        _isLoading = false;
+        return;
+      }
+
+      setState(
+        () => _statusMessage =
+            'Found ${students.length} student(s). Importing to ${_selectedSection!.name} (${_targetClassTypes.join(' & ')})...',
+      );
+
+      // 3. Import to Database - Use the single, atomic bulk insert function
+      await dbHelper.bulkInsertEnrollments(
+        students,
+        targetSectionId,
+        _targetClassTypes, // Pass the list of ['Theory', 'Lab']
+      );
+
+      // Final status message
+      setState(() {
+        _statusMessage =
+            '✅ Successfully imported ${students.length} students to Section ${_selectedSection!.name} for all components.';
+        _isLoading = false;
+      });
+    } catch (e) {
+      print('Import Error: $e');
+      setState(() {
+        _statusMessage = '❌ An error occurred during import: ${e.toString()}';
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Bulk Student Import')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              // 🎯 NEW: Section Selection Dropdown
+              DropdownButtonFormField<Section>(
+                decoration: const InputDecoration(
+                  labelText: 'Target Section',
+                  border: OutlineInputBorder(),
+                ),
+                value: _selectedSection,
+                items: _sections.map((section) {
+                  return DropdownMenuItem<Section>(
+                    value: section,
+                    child: Text('${section.name} - ${section.semester}'),
+                  );
+                }).toList(),
+                onChanged: _isLoading
+                    ? null
+                    : (Section? newValue) {
+                        setState(() {
+                          _selectedSection = newValue;
+                          // Reset status when section changes
+                          _statusMessage =
+                              'Select a CSV file to import student data.';
+                        });
+                      },
+                validator: (value) =>
+                    value == null ? 'Please select a section.' : null,
+              ),
+              const SizedBox(height: 30),
+
+              ElevatedButton.icon(
+                // Disable if loading OR no section is selected
+                onPressed: (_isLoading || _selectedSection == null)
+                    ? null
+                    : _pickAndImportFile,
+                icon: _isLoading
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3.0,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.upload_file),
+                label: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                  child: Text(
+                    _isLoading ? 'Processing...' : 'Select CSV File',
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 50),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                _statusMessage,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _statusMessage.startsWith('❌')
+                      ? Colors.red
+                      : Colors.green.shade800,
+                ),
+              ),
+              const SizedBox(height: 40),
+              const Text(
+                'File Format Requirement:\nColumn 1: Student ID\nColumn 2: Student Name\n(Must have a header row and be comma-separated)',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, fontStyle: FontStyle.italic),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

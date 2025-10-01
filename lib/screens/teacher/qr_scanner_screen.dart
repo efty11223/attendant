@@ -1,3 +1,5 @@
+// lib/screens/qr_scanner_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:attendant/services/database_helper.dart';
@@ -17,6 +19,10 @@ class QRScannerScreen extends StatefulWidget {
 class _QRScannerScreenState extends State<QRScannerScreen> {
   MobileScannerController cameraController = MobileScannerController();
   bool _isScanned = false;
+  final db = DatabaseHelper.instance; // Use singleton instance
+
+  // Define the class types that a full section QR import should enroll into
+  final List<String> _importClassTypes = const ['Theory', 'Lab'];
 
   @override
   void dispose() {
@@ -36,7 +42,10 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       return;
     }
 
-    _isScanned = true; // Set flag to prevent further scans
+    // Set flag to prevent further scans before processing begins
+    setState(() {
+      _isScanned = true;
+    });
 
     final String code = barcodes.first.rawValue!;
     debugPrint('Barcode found! $code');
@@ -45,34 +54,44 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       final Map<String, dynamic> qrData = jsonDecode(code);
       final int sectionId = qrData['section_id'];
       final String sectionName = qrData['section_name'];
-      final String semester = qrData['semester']; // Corrected: Get the semester
+      final String semester = qrData['semester'];
       final List<dynamic> studentsData = qrData['students'];
 
-      final dbHelper = DatabaseHelper();
-
-      // Corrected: First, insert or update the section with the new semester field.
-      // The insertSection method expects a Section object directly.
-      await dbHelper.insertSection(
+      // 1. Insert or Update the Section
+      // The section is required as a parent record
+      await db.insertSection(
         Section(id: sectionId, name: sectionName, semester: semester),
       );
 
-      // Corrected: Then, insert the students.
-      // The insertStudents method expects a List<Student>.
+      // 2. Prepare student data (Note: sectionId is ignored by the Student model now)
       final List<Student> studentsToSave = studentsData.map((s) {
         return Student(
           id: s['id'],
           name: s['name'],
-          sectionId: sectionId, // Link students to this section
+          // sectionId is removed here as it's no longer part of the global Student model's primary concern
         );
       }).toList();
 
-      await dbHelper.insertStudents(studentsToSave);
+      if (studentsToSave.isEmpty) {
+        throw Exception('QR Code contains no valid student records.');
+      }
+
+      // 3. 🚀 CRITICAL FIX: Use bulkInsertEnrollments
+      // This single atomic call handles:
+      // a) Upserting students into the global students table.
+      // b) Deleting old enrollments for this section/class type.
+      // c) Inserting new enrollments for ALL specified class types ('Theory' & 'Lab').
+      await db.bulkInsertEnrollments(
+        studentsToSave,
+        sectionId,
+        _importClassTypes, // Enroll into both 'Theory' and 'Lab'
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Successfully imported section "$sectionName" with ${studentsToSave.length} students!',
+              '✅ Successfully imported section "$sectionName" with ${studentsToSave.length} students enrolled in ${_importClassTypes.join(' & ')}.',
             ),
             backgroundColor: Colors.green,
           ),
@@ -80,22 +99,26 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         Navigator.of(context).pop(); // Go back to teacher home
       }
     } catch (e) {
+      debugPrint('QR Import Error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to import QR data: $e'),
+            content: Text('❌ Failed to import QR data: ${e.toString()}'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       }
-      _isScanned = false; // Allow re-scan on error
+      // Re-enable scanning on error
+      setState(() {
+        _isScanned = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan QR Code')),
+      appBar: AppBar(title: const Text('Scan QR Code - Bulk Import')),
       body: Column(
         children: <Widget>[
           Expanded(
@@ -109,10 +132,12 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
             flex: 1,
             child: Container(
               color: Colors.black,
-              child: const Center(
+              child: Center(
                 child: Text(
-                  'Position the QR code within the frame',
-                  style: TextStyle(color: Colors.white, fontSize: 18),
+                  _isScanned
+                      ? 'Processing imported data...'
+                      : 'Position the QR code within the frame to import a new section.',
+                  style: const TextStyle(color: Colors.white, fontSize: 18),
                   textAlign: TextAlign.center,
                 ),
               ),

@@ -6,10 +6,12 @@ import 'package:attendant/models/student.dart';
 import 'package:attendant/models/attendance_record.dart';
 
 class DatabaseHelper {
+  DatabaseHelper._privateConstructor();
+  static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
+
   static Database? _database;
-  // Reverting to original name but keeping a high version to ensure upgrade attempts are correct
   static const String dbName = 'attendant.db';
-  static const int dbVersion = 5; // Incrementing version again for safety
+  static const int dbVersion = 5;
 
   // Table names
   static const String tableSections = 'sections';
@@ -23,18 +25,15 @@ class DatabaseHelper {
     return _database!;
   }
 
-  // New method for manual database deletion (for debugging/reset)
   Future<void> resetDatabase() async {
     String path = join(await getDatabasesPath(), dbName);
     await databaseFactory.deleteDatabase(path);
-    _database = null; // Clear the in-memory reference
+    _database = null;
     print('Database file manually deleted at $path');
   }
 
   Future<Database> initDb() async {
     String path = join(await getDatabasesPath(), dbName);
-
-    // Use factory to open the database with the recommended transaction settings
     return await openDatabase(
       path,
       version: dbVersion,
@@ -44,7 +43,6 @@ class DatabaseHelper {
     );
   }
 
-  // Explicitly enable foreign key constraints immediately
   Future _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
   }
@@ -68,7 +66,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 3. Create Enrollments table (NEW linking table with class_type)
+    // 3. Create Enrollments table
     await db.execute('''
       CREATE TABLE $tableEnrollments(
         student_id TEXT NOT NULL,
@@ -80,15 +78,15 @@ class DatabaseHelper {
       )
     ''');
 
-    // 4. Create Attendance table (ADDED class_type)
+    // 4. Create Attendance table
     await db.execute(
       'CREATE TABLE $tableAttendance('
       'student_id TEXT NOT NULL,'
       'section_id INTEGER NOT NULL,'
       'class_type TEXT NOT NULL,'
-      'a_date TEXT NOT NULL,' // <-- Using the simple name
+      'a_date TEXT NOT NULL,'
       'is_present INTEGER NOT NULL,'
-      'PRIMARY KEY (student_id, section_id, class_type, a_date),' // <-- Simple key
+      'PRIMARY KEY (student_id, section_id, class_type, a_date),'
       'FOREIGN KEY (student_id) REFERENCES $tableStudents (id) ON DELETE CASCADE,'
       'FOREIGN KEY (section_id) REFERENCES $tableSections (id) ON DELETE CASCADE'
       ')',
@@ -96,8 +94,6 @@ class DatabaseHelper {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // For large schema changes (V3 to V5), the safest option is dropping and recreating tables.
-    // WARNING: This will delete all user data if you didn't manually handle migration.
     if (oldVersion < 5) {
       await db.execute('DROP TABLE IF EXISTS $tableAttendance');
       await db.execute('DROP TABLE IF EXISTS $tableEnrollments');
@@ -142,53 +138,64 @@ class DatabaseHelper {
   // --- Student & Enrollment Operations ---
   // -------------------------------------------------------------------
 
-  Future<void> insertStudents(List<Student> students) async {
-    final db = await database;
-    await db.transaction((txn) async {
-      for (var student in students) {
-        await txn.insert(tableStudents, {
-          'id': student.id,
-          'name': student.name,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-    });
-  }
-
-  Future<void> enrollStudent(
-    String studentId,
-    int sectionId,
-    String classType,
-  ) async {
-    final db = await database;
-    await db.insert(tableEnrollments, {
-      'student_id': studentId,
-      'section_id': sectionId,
-      'class_type': classType,
-    }, conflictAlgorithm: ConflictAlgorithm.ignore);
-  }
-
-  Future<void> insertEnrollments(
+  /// **FIXED:** Performs student insertion and enrollment for ALL class types in a
+  /// single atomic transaction to prevent silent failures.
+  Future<int> bulkInsertEnrollments(
     List<Student> students,
     int sectionId,
-    String classType,
+    List<String> classTypes, // Accepts a list: ['Theory', 'Lab']
   ) async {
     final db = await database;
+
+    // Use a single transaction for maximum atomicity and reliability
     await db.transaction((txn) async {
+      // 1. Ensure all students exist in the global student table (Parent records)
       for (var student in students) {
-        // 1. Ensure the student exists
+        // Use REPLACE to ensure the student record exists or is updated
         await txn.insert(tableStudents, {
           'id': student.id,
           'name': student.name,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
 
-        // 2. Insert the enrollment record
-        await txn.insert(tableEnrollments, {
-          'student_id': student.id,
-          'section_id': sectionId,
-          'class_type': classType,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      // 2. Perform enrollment for each class type (Child records)
+      for (final classType in classTypes) {
+        // 2a. DELETE: Clears the old roster for this specific Section and Class Type
+        await txn.delete(
+          tableEnrollments,
+          where: 'section_id = ? AND class_type = ?',
+          whereArgs: [sectionId, classType],
+        );
+
+        // 2b. Insert the new enrollment records
+        for (var student in students) {
+          await txn.insert(tableEnrollments, {
+            'student_id': student.id,
+            'section_id': sectionId,
+            'class_type': classType,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
       }
     });
+
+    // Returns the number of unique students processed
+    return students.length;
+  }
+
+  // NOTE: Previous helper methods like insertStudents and insertEnrollments are removed
+  // or replaced by bulkInsertEnrollments to avoid confusion and ensure correct usage.
+
+  Future<int> deleteEnrollment(
+    int sectionId,
+    String classType,
+    String studentId,
+  ) async {
+    final db = await database;
+    return await db.delete(
+      tableEnrollments,
+      where: 'section_id = ? AND class_type = ? AND student_id = ?',
+      whereArgs: [sectionId, classType, studentId],
+    );
   }
 
   Future<List<Student>> getStudentsBySectionAndClass(
@@ -224,7 +231,7 @@ class DatabaseHelper {
   }
 
   // -------------------------------------------------------------------
-  // --- Attendance Operations (Modified to include classType) ---
+  // --- Attendance Operations ---
   // -------------------------------------------------------------------
 
   Future<void> insertOrUpdateAttendance(

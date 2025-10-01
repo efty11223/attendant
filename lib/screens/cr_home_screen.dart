@@ -8,6 +8,7 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/cr/qr_generation_screen.dart';
 import 'package:attendant/screens/cr/manage_students_screen.dart';
+import 'package:attendant/screens/bulk_import_screen.dart'; // <--- CORRECTED IMPORT
 
 class CRHomeScreen extends StatefulWidget {
   static const routeName = '/cr-home';
@@ -19,7 +20,7 @@ class CRHomeScreen extends StatefulWidget {
 }
 
 class _CRHomeScreenState extends State<CRHomeScreen> {
-  final dbHelper = DatabaseHelper();
+  final db = DatabaseHelper.instance;
   List<Section> _sections = [];
   bool _isLoading = true;
 
@@ -33,7 +34,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
     setState(() {
       _isLoading = true;
     });
-    final sectionsData = await dbHelper.getSections();
+    final sectionsData = await db.getSections();
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
@@ -117,6 +118,18 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
                     .then((_) => _fetchSections());
               },
             ),
+
+            // 🚀 NEW: BULK IMPORT OPTION
+            ListTile(
+              leading: const Icon(Icons.cloud_upload),
+              title: const Text('Bulk Import Students (CSV)'),
+              onTap: () {
+                Navigator.pop(context); // Close the drawer
+                Navigator.of(context).pushNamed(BulkImportScreen.routeName);
+              },
+            ),
+
+            // END NEW
             ListTile(
               leading: const Icon(Icons.qr_code),
               title: const Text('Generate QR for Section'),

@@ -19,7 +19,7 @@ class ManageStudentsScreen extends StatefulWidget {
 }
 
 class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
-  final _dbHelper = DatabaseHelper();
+  final db = DatabaseHelper.instance;
   List<Student> _students = [];
   bool _isLoading = true;
 
@@ -33,7 +33,8 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
     setState(() {
       _isLoading = true;
     });
-    final studentsData = await _dbHelper.getStudentsBySectionAndClass(
+    // FIX 1: Corrected the database helper instance name from '_dbHelper' to 'db'.
+    final studentsData = await db.getStudentsBySectionAndClass(
       widget.section.id!,
       widget.classType,
     );
@@ -43,23 +44,101 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
     });
   }
 
+  // FIX 2: Added function to handle student deletion (removing enrollment record).
+  Future<void> _deleteEnrollment(String studentId, String studentName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Removal'),
+        content: Text(
+          'Are you sure you want to remove $studentName (ID: $studentId) from the ${widget.section.name} - ${widget.classType} enrollment?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remove', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        // Assuming DatabaseHelper has a method to delete the specific enrollment record.
+        await db.deleteEnrollment(
+          widget.section.id!,
+          widget.classType,
+          studentId,
+        );
+
+        // Refresh the list after successful deletion
+        await _fetchStudents();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Student $studentName removed from ${widget.section.name} - ${widget.classType}.',
+              ),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Failed to remove enrollment: $e')),
+          );
+        }
+      } finally {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   void _addStudent() {
-    // This will open a dialog or a new screen to add a student
-    // For now, we'll just log it
-    print('Adding new student to section: ${widget.section.name}');
+    // Placeholder for navigation to add new students
+    print(
+      'Adding new student to section: ${widget.section.name} - ${widget.classType}',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Students in ${widget.section.name}')),
+      appBar: AppBar(
+        title: Text('Students in ${widget.section.name} (${widget.classType})'),
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _students.isEmpty
-          ? const Center(
-              child: Text(
-                'No students enrolled in this section.',
-                textAlign: TextAlign.center,
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'No students enrolled in this section and class type.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton.icon(
+                      onPressed: _addStudent,
+                      icon: const Icon(Icons.group_add),
+                      label: const Text('Add Students'),
+                    ),
+                  ],
+                ),
               ),
             )
           : RefreshIndicator(
@@ -79,7 +158,8 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete, color: Colors.red),
                         onPressed: () {
-                          // Delete student logic will go here
+                          // FIX 3: Connect delete button to the implemented logic
+                          _deleteEnrollment(student.id, student.name);
                         },
                       ),
                     ),
