@@ -233,34 +233,37 @@ class _SectionReportScreenState extends State<SectionReportScreen> {
               child: SingleChildScrollView(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: DataTable(
-                    sortColumnIndex: _sortColumnIndex,
-                    sortAscending: _isAscending,
-                    columns: [
-                      DataColumn(
-                        label: const Text(
-                          'Student Name',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      sortColumnIndex: _sortColumnIndex,
+                      sortAscending: _isAscending,
+                      columns: [
+                        DataColumn(
+                          label: const Text(
+                            'Student Name',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onSort: _onSort,
                         ),
-                        onSort: _onSort,
-                      ),
-                      DataColumn(
-                        label: const Text(
-                          'Attd. %',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        DataColumn(
+                          label: const Text(
+                            'Attd. %',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          numeric: true,
+                          onSort: _onSort,
                         ),
-                        numeric: true,
-                        onSort: _onSort,
-                      ),
-                      const DataColumn(
-                        label: Text(
-                          'P / Total',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        const DataColumn(
+                          label: Text(
+                            'P / Total',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          numeric: true,
                         ),
-                        numeric: true,
-                      ),
-                    ],
-                    rows: _buildDataRows(),
+                      ],
+                      rows: _buildDataRows(),
+                    ),
                   ),
                 ),
               ),

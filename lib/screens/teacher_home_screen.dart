@@ -64,9 +64,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
           padding: EdgeInsets.zero,
           children: <Widget>[
             const DrawerHeader(
-              decoration: BoxDecoration(
-                color: Color.fromARGB(210, 115, 160, 123),
-              ),
+              decoration: BoxDecoration(color: Color.fromARGB(230, 86, 64, 60)),
               child: Text(
                 'Teacher Dashboard',
                 style: TextStyle(color: Colors.white, fontSize: 24),
@@ -84,7 +82,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             ListTile(
               leading: const Icon(
                 Icons.analytics_outlined,
-                color: Color.fromARGB(254, 76, 175, 79),
+                color: Color.fromARGB(251, 190, 169, 107),
               ),
               title: const Text('View Section Reports'),
               subtitle: const Text('Class-wide attendance statistics'),

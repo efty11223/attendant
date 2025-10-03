@@ -8,7 +8,7 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/cr/qr_generation_screen.dart';
 import 'package:attendant/screens/cr/manage_students_screen.dart';
-import 'package:attendant/screens/bulk_import_screen.dart'; // <--- CORRECTED IMPORT
+import 'package:attendant/screens/bulk_import_screen.dart';
 
 class CRHomeScreen extends StatefulWidget {
   static const routeName = '/cr-home';
@@ -20,6 +20,10 @@ class CRHomeScreen extends StatefulWidget {
 }
 
 class _CRHomeScreenState extends State<CRHomeScreen> {
+  // Define the new colors here for easy use
+  static const Color _darkSlate = Color(0xFF454851);
+  static const Color _mainGreen = Color.fromARGB(255, 73, 105, 98);
+
   final db = DatabaseHelper.instance;
   List<Section> _sections = [];
   bool _isLoading = true;
@@ -41,7 +45,6 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
     });
   }
 
-  // NEW FUNCTION: Prompts user to choose Theory or Lab before managing students
   void _showManageStudentsOptions(Section section) {
     showDialog<String>(
       context: context,
@@ -66,7 +69,6 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
       },
     ).then((classType) {
       if (classType != null) {
-        // Only navigate if a class type was selected
         Navigator.of(context)
             .push(
               MaterialPageRoute(
@@ -86,8 +88,13 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
     final authService = Provider.of<AuthService>(context, listen: false);
 
     return Scaffold(
+      // 1. Scaffold Background Color
+      backgroundColor: const Color.fromARGB(255, 244, 247, 246),
       appBar: AppBar(
-        title: const Text('CR Home'),
+        // Optionally update AppBar color
+        backgroundColor: _mainGreen,
+        title: const Text('CR Home', style: TextStyle(color: Colors.white)),
+        iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -101,17 +108,16 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[
+            // 2. Drawer Header Color
             const DrawerHeader(
-              decoration: BoxDecoration(
-                color: Color.fromARGB(209, 78, 112, 140),
-              ),
+              decoration: BoxDecoration(color: _mainGreen),
               child: Text(
                 'CR Dashboard',
                 style: TextStyle(color: Colors.white, fontSize: 24),
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.add_box),
+              leading: const Icon(Icons.add_box, color: _darkSlate),
               title: const Text('Manage Sections'),
               onTap: () {
                 Navigator.pop(context);
@@ -123,7 +129,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
 
             // 🚀 NEW: BULK IMPORT OPTION
             ListTile(
-              leading: const Icon(Icons.cloud_upload),
+              leading: const Icon(Icons.cloud_upload, color: _darkSlate),
               title: const Text('Bulk Import Students (CSV)'),
               onTap: () {
                 Navigator.pop(context); // Close the drawer
@@ -133,7 +139,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
 
             // END NEW
             ListTile(
-              leading: const Icon(Icons.qr_code),
+              leading: const Icon(Icons.qr_code, color: _darkSlate),
               title: const Text('Generate QR for Section'),
               onTap: () {
                 Navigator.pop(context);
@@ -141,7 +147,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.logout),
+              leading: const Icon(Icons.logout, color: _darkSlate),
               title: const Text('Logout'),
               onTap: () {
                 authService.logout();
@@ -152,30 +158,33 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator()) // 1. If Loading
-          : _sections
-                .isEmpty // 2. If Not Loading, check if empty
+          ? const Center(child: CircularProgressIndicator())
+          : _sections.isEmpty
           ? const Center(
-              // 3. If Empty, show message (FIXED)
               child: Text(
                 'No sections found. Add a section using the button below.',
                 textAlign: TextAlign.center,
               ),
             )
           : RefreshIndicator(
-              // 4. If Not Empty, show the list
               onRefresh: _fetchSections,
               child: ListView.builder(
                 itemCount: _sections.length,
                 itemBuilder: (ctx, index) {
                   final section = _sections[index];
                   return Card(
+                    // Set card color to blend slightly with the background
+                    color: Colors.white,
                     margin: const EdgeInsets.symmetric(
                       horizontal: 15,
                       vertical: 8,
                     ),
                     child: ListTile(
-                      leading: const Icon(Icons.class_, size: 40),
+                      leading: const Icon(
+                        Icons.class_,
+                        size: 40,
+                        color: _mainGreen,
+                      ),
                       title: Text(
                         section.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),
@@ -183,7 +192,6 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
                       subtitle: Text('ID: ${section.id}'),
                       trailing: const Icon(Icons.arrow_forward_ios),
                       onTap: () {
-                        // Call the new function to select class type
                         _showManageStudentsOptions(section);
                       },
                     ),
@@ -192,6 +200,9 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
               ),
             ),
       floatingActionButton: FloatingActionButton(
+        // Set FAB color
+        backgroundColor: _mainGreen,
+        foregroundColor: Colors.white,
         onPressed: () {
           Navigator.of(context)
               .pushNamed(EnrollStudentsScreen.routeName)
