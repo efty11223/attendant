@@ -14,10 +14,8 @@ class EnrollStudentsScreen extends StatefulWidget {
 }
 
 class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
-  // 🎯 FIX 1: Use the DatabaseHelper Singleton instance once as a class field
   final db = DatabaseHelper.instance;
 
-  // Use a class type list for the dropdown
   final List<String> _classTypes = ['Theory', 'Lab'];
   String? _selectedClassType;
 
@@ -35,7 +33,6 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     super.initState();
     _fetchSections();
     _addStudentRow();
-    // Set a default value for class type
     _selectedClassType = _classTypes.first;
   }
 
@@ -56,12 +53,10 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     setState(() {
       _isLoading = true;
     });
-    // 🎯 FIX 2: Use the class field 'db'
     final sectionsData = await db.getSections();
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
-      // If a section was previously selected and is still in the list, keep it.
       if (_selectedSection != null &&
           !_sections.any((s) => s.id == _selectedSection!.id)) {
         _selectedSection = null;
@@ -85,9 +80,65 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     });
   }
 
-  // NEW/UPDATED LOGIC: Handles both section creation and student enrollment
+  // 🎯 NEW: Section Deletion Logic
+  Future<void> _deleteSection(Section section) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Confirm Deletion',
+          style: TextStyle(color: Colors.red),
+        ),
+        content: Text(
+          'Are you sure you want to permanently delete section "${section.name} - ${section.semester}"?\n\nThis will delete **ALL** related student enrollments and attendance records for this section.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Delete Permanently',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && section.id != null) {
+      setState(() => _isLoading = true);
+      try {
+        await db.deleteSection(section.id!);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Section "${section.name}" and all associated data deleted.',
+              ),
+            ),
+          );
+        }
+        // Reset and refresh the list
+        setState(() {
+          _selectedSection = null;
+        });
+        await _fetchSections();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error deleting section: $e')));
+        }
+      } finally {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
   Future<void> _saveSectionAndStudents() async {
-    // We use validate on the main fields (Section/Class Type)
     if (!_formKey.currentState!.validate() || _selectedClassType == null) {
       return;
     }
@@ -98,12 +149,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     int? sectionId;
 
     if (_selectedSection == null) {
-      // 1. Create new section
       final newSection = Section(
         name: _sectionNameController.text.trim(),
         semester: _semesterController.text.trim(),
       );
-      sectionId = await db.insertSection(newSection); // Use 'db'
+      sectionId = await db.insertSection(newSection);
 
       if (sectionId == 0) {
         if (mounted) {
@@ -119,18 +169,15 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         return;
       }
     } else {
-      // 1. Use existing section
       sectionId = _selectedSection!.id;
     }
 
-    // 2. Prepare student data
     final List<Student> students = [];
     for (int i = 0; i < _studentNameControllers.length; i++) {
       final studentName = _studentNameControllers[i].text.trim();
       final studentId = _studentIdControllers[i].text.trim();
 
       if (studentName.isNotEmpty && studentId.isNotEmpty) {
-        // Note: The sectionId on the Student model is ignored by the DB now
         students.add(Student(id: studentId, name: studentName));
       }
     }
@@ -146,14 +193,9 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     }
 
     try {
-      // 3. Insert Students (base record) and Enrollments
-      // 🎯 FIX: Changed to bulkInsertEnrollments and passed [_selectedClassType!]
-      // to match the updated, robust function signature in DatabaseHelper.
-      await db.bulkInsertEnrollments(
-        students,
-        sectionId!,
-        [_selectedClassType!], // Pass as a single-item List
-      );
+      await db.bulkInsertEnrollments(students, sectionId!, [
+        _selectedClassType!,
+      ]);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -173,12 +215,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
       setState(() {
         _selectedSection = null;
-        // Clean up extra rows while keeping the first one.
         while (_studentNameControllers.length > 1) {
           _removeStudentRow(_studentNameControllers.length - 1);
         }
       });
-      _fetchSections(); // Refresh the section list
+      _fetchSections();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -194,7 +235,6 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 🎯 FIX 4: Removed unnecessary DefaultTabController wrapper
     return Scaffold(
       appBar: AppBar(title: const Text('Enroll Students')),
       body: _buildEnrollNewTab(),
@@ -248,6 +288,30 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
+
+                  // 🎯 NEW: DELETE BUTTON (Visible only when an existing section is selected)
+                  if (_selectedSection != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16.0),
+                      child: OutlinedButton.icon(
+                        icon: const Icon(
+                          Icons.delete_forever,
+                          color: Colors.red,
+                        ),
+                        label: const Text(
+                          'Delete Selected Section',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                        onPressed: _isLoading
+                            ? null
+                            : () => _deleteSection(_selectedSection!),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Colors.red),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                      ),
+                    ),
+
                   TextFormField(
                     controller: _sectionNameController,
                     decoration: InputDecoration(
@@ -384,7 +448,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 15),
                             textStyle: const TextStyle(fontSize: 18),
                           ),
-                          child: const Text('Save Enrollment'),
+                          child: Text(
+                            _selectedSection != null
+                                ? 'Add Students to Section'
+                                : 'Create Section & Enroll',
+                          ),
                         ),
                 ],
               ),

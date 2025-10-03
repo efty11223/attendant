@@ -144,7 +144,11 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bulk Student Import')),
+      backgroundColor: const Color.fromARGB(255, 244, 247, 246),
+      appBar: AppBar(
+        backgroundColor: const Color.fromARGB(255, 244, 247, 246),
+        title: const Text('Bulk Student Import'),
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
