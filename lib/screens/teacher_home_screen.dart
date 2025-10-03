@@ -48,8 +48,16 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     final authService = Provider.of<AuthService>(context, listen: false);
 
     return Scaffold(
+      backgroundColor: const Color.fromARGB(255, 225, 218, 216),
       appBar: AppBar(
-        title: const Text('Teacher Home'),
+        backgroundColor: const Color.fromARGB(230, 86, 64, 60),
+        title: const Text(
+          'Teacher Home',
+          style: TextStyle(color: Color.fromARGB(255, 239, 233, 233)),
+        ),
+        iconTheme: const IconThemeData(
+          color: Color.fromARGB(255, 235, 228, 228),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -60,6 +68,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
         ],
       ),
       drawer: Drawer(
+        backgroundColor: const Color.fromARGB(255, 225, 218, 216),
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[
@@ -67,7 +76,10 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               decoration: BoxDecoration(color: Color.fromARGB(230, 86, 64, 60)),
               child: Text(
                 'Teacher Dashboard',
-                style: TextStyle(color: Colors.white, fontSize: 24),
+                style: TextStyle(
+                  color: Color.fromARGB(255, 241, 234, 234),
+                  fontSize: 24,
+                ),
               ),
             ),
             ListTile(
@@ -129,12 +141,17 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                 itemBuilder: (ctx, index) {
                   final section = _sections[index];
                   return Card(
+                    color: const Color.fromARGB(255, 233, 226, 224),
                     margin: const EdgeInsets.symmetric(
                       horizontal: 15,
                       vertical: 8,
                     ),
                     child: ListTile(
-                      leading: const Icon(Icons.folder_shared, size: 40),
+                      leading: const Icon(
+                        Icons.folder_shared,
+                        size: 40,
+                        color: Color.fromARGB(255, 86, 64, 60),
+                      ),
                       title: Text(
                         section.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),

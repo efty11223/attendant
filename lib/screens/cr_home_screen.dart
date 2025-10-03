@@ -105,6 +105,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         ],
       ),
       drawer: Drawer(
+        backgroundColor: const Color.fromARGB(255, 244, 247, 246),
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[
