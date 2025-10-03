@@ -10,6 +10,8 @@ import 'package:attendant/screens/teacher/qr_scanner_screen.dart';
 import 'package:attendant/screens/teacher/attendance_history_screen.dart';
 // 🎯 NEW IMPORT: Import the screen we just created
 import 'package:attendant/screens/section_report_screen.dart';
+// 🎯 NEW IMPORT: Import Settings Screen
+import 'package:attendant/screens/settings_screen.dart';
 
 class TeacherHomeScreen extends StatefulWidget {
   static const routeName = '/teacher-home';
@@ -40,6 +42,100 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
       _sections = sectionsData;
       _isLoading = false;
     });
+  }
+
+  // 🎯 Function to handle section deletion for teachers (KEPT AS IS)
+  Future<void> _deleteSection(Section section) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Confirm Section Deletion',
+          style: TextStyle(color: Color.fromARGB(255, 160, 70, 64)),
+        ),
+        content: Text(
+          'WARNING: Are you sure you want to permanently delete section "${section.name} - ${section.semester}"?\n\nThis will delete **ALL** related student enrollments and attendance records for this section.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Delete Permanently',
+              style: TextStyle(color: Color.fromARGB(255, 160, 70, 64)),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && section.id != null) {
+      setState(() => _isLoading = true);
+      try {
+        await db.deleteSection(section.id!);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Section "${section.name}" and all associated data deleted.',
+              ),
+            ),
+          );
+        }
+        // Refresh the list after deletion
+        await _fetchSections();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Error deleting section: $e')));
+        }
+      } finally {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  // 🎯 NEW: Builds the clean menu button for section actions
+  Widget _buildSectionActionsMenu(Section section) {
+    // Disable the menu while loading/deleting
+    if (_isLoading) {
+      return const Icon(Icons.more_vert, color: Colors.grey);
+    }
+
+    return PopupMenuButton<String>(
+      onSelected: (String result) {
+        if (result == 'delete') {
+          _deleteSection(section);
+        } else if (result == 'report') {
+          // Optional: You could add a quick link to the report here
+          // Example: Navigator.of(context).push(MaterialPageRoute(builder: (ctx) => SectionReportScreen(sectionId: section.id!)));
+        }
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        const PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(
+                Icons.delete_forever,
+                color: Color.fromARGB(255, 160, 70, 64),
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Delete Section',
+                style: TextStyle(color: Color.fromARGB(255, 160, 70, 64)),
+              ),
+            ],
+          ),
+        ),
+      ],
+      // This is the clean, subtle icon
+      icon: const Icon(Icons.more_vert),
+    );
   }
 
   @override
@@ -90,7 +186,8 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                 Navigator.of(context).pushNamed(QRScannerScreen.routeName);
               },
             ),
-            // 🎯 NEW LIST TILE: Link to the Section Report Screen
+
+            // ... (Drawer items remain the same)
             ListTile(
               leading: const Icon(
                 Icons.analytics_outlined,
@@ -100,7 +197,6 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               subtitle: const Text('Class-wide attendance statistics'),
               onTap: () {
                 Navigator.pop(context); // Close the drawer
-                // Navigate to the new report screen
                 Navigator.of(context).pushNamed(SectionReportScreen.routeName);
               },
             ),
@@ -114,6 +210,18 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                 ).pushNamed(AttendanceHistoryScreen.routeName);
               },
             ),
+            ListTile(
+              leading: const Icon(
+                Icons.settings,
+                color: Color.fromARGB(255, 86, 64, 60),
+              ),
+              title: const Text('Settings & Utilities'),
+              onTap: () {
+                Navigator.pop(context); // Close the drawer
+                Navigator.of(context).pushNamed(SettingsScreen.routeName);
+              },
+            ),
+
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Logout'),
@@ -156,8 +264,11 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                         section.name,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: const Text('Tap to take attendance'),
-                      trailing: const Icon(Icons.arrow_forward_ios),
+                      subtitle: Text('Semester: ${section.semester}'),
+
+                      // 🎯 MODIFIED: Use the clean action menu
+                      trailing: _buildSectionActionsMenu(section),
+
                       onTap: () {
                         Navigator.of(context)
                             .push(

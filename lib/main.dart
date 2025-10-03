@@ -12,6 +12,7 @@ import 'package:attendant/screens/teacher/attendance_history_screen.dart';
 import 'package:attendant/screens/teacher/student_history_screen.dart';
 import 'package:attendant/screens/bulk_import_screen.dart';
 import 'package:attendant/screens/section_report_screen.dart';
+import 'package:attendant/screens/settings_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +81,7 @@ class MyApp extends StatelessWidget {
             const AttendanceHistoryScreen(),
         BulkImportScreen.routeName: (ctx) => const BulkImportScreen(),
         SectionReportScreen.routeName: (context) => const SectionReportScreen(),
+        SettingsScreen.routeName: (context) => const SettingsScreen(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == StudentHistoryScreen.routeName) {
