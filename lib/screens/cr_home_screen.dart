@@ -102,7 +102,9 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
           padding: EdgeInsets.zero,
           children: <Widget>[
             const DrawerHeader(
-              decoration: BoxDecoration(color: Colors.blue),
+              decoration: BoxDecoration(
+                color: Color.fromARGB(209, 78, 112, 140),
+              ),
               child: Text(
                 'CR Dashboard',
                 style: TextStyle(color: Colors.white, fontSize: 24),

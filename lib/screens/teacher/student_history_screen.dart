@@ -25,13 +25,16 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.student.sectionId == null) {
+      // Optionally navigate back or show a fatal error message
+      // debugPrint('FATAL ERROR: Student object missing sectionId.');
+      _isLoading = false; // Stop loading state
+      return;
+    }
     _fetchAttendanceHistory();
   }
 
-  // lib/screens/student_history_screen.dart (Corrected Fetch Function)
-
   Future<void> _fetchAttendanceHistory() async {
-    // Check if mounted before the first setState
     if (!mounted) return;
 
     setState(() {
@@ -46,7 +49,6 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
         _selectedClassType,
       );
 
-      // Check if mounted again before the final setState
       if (!mounted) return;
 
       setState(() {
@@ -58,19 +60,45 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        // Optionally show a snackbar error message
       });
     }
   }
 
+  // 🎯 NEW: Helper to calculate the attendance summary
+  Map<String, double> _calculateSummary() {
+    if (_attendanceRecords.isEmpty) {
+      return {'total': 0, 'present': 0, 'percentage': 0.0};
+    }
+
+    final int totalRecords = _attendanceRecords.length;
+    final int totalPresent = _attendanceRecords
+        .where((record) => record['is_present'] == 1)
+        .length;
+
+    final double percentage = (totalPresent / totalRecords) * 100;
+
+    return {
+      'total': totalRecords.toDouble(),
+      'present': totalPresent.toDouble(),
+      'percentage': percentage,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final summary = _calculateSummary();
+    final double percentage = summary['percentage']!;
+    final int totalClasses = summary['total']!.toInt();
+    final int totalPresent = summary['present']!.toInt();
+
     return Scaffold(
       appBar: AppBar(title: Text('${widget.student.name}\'s Attendance')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            // Dropdown to select class type
+            // 1. Dropdown to select class type
             DropdownButtonFormField<String>(
               value: _selectedClassType,
               decoration: const InputDecoration(
@@ -92,7 +120,39 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Attendance List
+            // 2. 🎯 NEW: Percentage Summary Card
+            if (!_isLoading && totalClasses > 0)
+              Card(
+                elevation: 4,
+                color: percentage >= 75
+                    ? Colors.green.shade50
+                    : Colors.red.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildSummaryItem(
+                        'Attended',
+                        '$totalPresent/$totalClasses',
+                        Icons.school,
+                        Colors.blue,
+                      ),
+                      _buildSummaryItem(
+                        'Percentage',
+                        '${percentage.toStringAsFixed(1)}%',
+                        Icons.percent,
+                        percentage >= 75 ? Colors.green : Colors.red,
+                        isLarge: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (!_isLoading && totalClasses == 0)
+              const SizedBox(height: 16), // Space even if no records
+            // 3. Attendance List
             _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _attendanceRecords.isEmpty
@@ -114,7 +174,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
                         return Card(
                           margin: const EdgeInsets.symmetric(
                             horizontal: 0,
-                            vertical: 8,
+                            vertical: 4,
                           ),
                           child: ListTile(
                             leading: CircleAvatar(
@@ -148,6 +208,34 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // 🎯 NEW: Helper Widget for Summary Items
+  Widget _buildSummaryItem(
+    String label,
+    String value,
+    IconData icon,
+    Color color, {
+    bool isLarge = false,
+  }) {
+    return Column(
+      children: [
+        Icon(icon, color: color, size: 28),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: isLarge ? 24 : 18,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+      ],
     );
   }
 }

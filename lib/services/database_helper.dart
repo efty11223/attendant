@@ -293,4 +293,42 @@ class DatabaseHelper {
       orderBy: 'a_date DESC',
     );
   }
+
+  // 🎯 NEW: Method to get attendance summary (total classes, present count, percentage) for an entire section
+  Future<List<Map<String, dynamic>>> getSectionAttendanceSummary(
+    int sectionId,
+    String classType,
+  ) async {
+    final db = await database;
+
+    // This complex SQL query performs the necessary aggregation:
+    // 1. SELECT: Pulls the student name and ID.
+    // 2. LEFT JOIN: Joins the enrolled students (E) to their attendance records (A).
+    // 3. WHERE: Filters the results for the specific section and class type.
+    // 4. GROUP BY: Groups the results by student so aggregate functions work per student.
+    // 5. COUNT(A.a_date): Counts the total number of attendance records (classes held).
+    // 6. SUM(CASE...): Sums the count of records where the student was present (is_present = 1).
+    return await db.rawQuery(
+      '''
+      SELECT 
+        S.id AS student_id, 
+        S.name AS student_name,
+        COUNT(A.a_date) AS total_classes,
+        SUM(CASE WHEN A.is_present = 1 THEN 1 ELSE 0 END) AS present_count,
+        CAST(SUM(CASE WHEN A.is_present = 1 THEN 1 ELSE 0 END) AS REAL) * 100 / 
+          NULLIF(COUNT(A.a_date), 0) AS percentage
+      FROM $tableStudents S
+      INNER JOIN $tableEnrollments E 
+        ON S.id = E.student_id
+      LEFT JOIN $tableAttendance A 
+        ON S.id = A.student_id 
+        AND E.section_id = A.section_id
+        AND E.class_type = A.class_type
+      WHERE E.section_id = ? AND E.class_type = ?
+      GROUP BY S.id, S.name
+      ORDER BY S.name ASC
+      ''',
+      [sectionId, classType],
+    );
+  }
 }

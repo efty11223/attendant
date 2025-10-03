@@ -1,3 +1,5 @@
+// lib/screens/teacher_home_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:attendant/services/auth_service.dart';
@@ -6,6 +8,8 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/screens/teacher/take_attendance_screen.dart';
 import 'package:attendant/screens/teacher/qr_scanner_screen.dart';
 import 'package:attendant/screens/teacher/attendance_history_screen.dart';
+// 🎯 NEW IMPORT: Import the screen we just created
+import 'package:attendant/screens/section_report_screen.dart';
 
 class TeacherHomeScreen extends StatefulWidget {
   static const routeName = '/teacher-home';
@@ -60,7 +64,9 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
           padding: EdgeInsets.zero,
           children: <Widget>[
             const DrawerHeader(
-              decoration: BoxDecoration(color: Colors.red),
+              decoration: BoxDecoration(
+                color: Color.fromARGB(210, 115, 160, 123),
+              ),
               child: Text(
                 'Teacher Dashboard',
                 style: TextStyle(color: Colors.white, fontSize: 24),
@@ -72,6 +78,20 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               onTap: () {
                 Navigator.pop(context);
                 Navigator.of(context).pushNamed(QRScannerScreen.routeName);
+              },
+            ),
+            // 🎯 NEW LIST TILE: Link to the Section Report Screen
+            ListTile(
+              leading: const Icon(
+                Icons.analytics_outlined,
+                color: Color.fromARGB(254, 76, 175, 79),
+              ),
+              title: const Text('View Section Reports'),
+              subtitle: const Text('Class-wide attendance statistics'),
+              onTap: () {
+                Navigator.pop(context); // Close the drawer
+                // Navigate to the new report screen
+                Navigator.of(context).pushNamed(SectionReportScreen.routeName);
               },
             ),
             ListTile(
