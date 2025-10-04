@@ -120,7 +120,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       );
 
       // 3. Import to Database - Use the single, atomic bulk insert function
-      await dbHelper.bulkInsertEnrollments(
+      await dbHelper.bulkInsertEnrollments_Overwrite(
         students,
         targetSectionId,
         _targetClassTypes, // Pass the list of ['Theory', 'Lab']

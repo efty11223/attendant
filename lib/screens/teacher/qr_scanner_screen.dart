@@ -81,7 +81,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       // a) Upserting students into the global students table.
       // b) Deleting old enrollments for this section/class type.
       // c) Inserting new enrollments for ALL specified class types ('Theory' & 'Lab').
-      await db.bulkInsertEnrollments(
+      await db.bulkInsertEnrollments_Overwrite(
         studentsToSave,
         sectionId,
         _importClassTypes, // Enroll into both 'Theory' and 'Lab'

@@ -147,8 +147,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
     });
 
     int? sectionId;
+    final bool isNewSection = _selectedSection == null; // Determine mode
 
-    if (_selectedSection == null) {
+    // 1. Handle Section Creation/Selection
+    if (isNewSection) {
+      // Create NEW section
       final newSection = Section(
         name: _sectionNameController.text.trim(),
         semester: _semesterController.text.trim(),
@@ -169,14 +172,17 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         return;
       }
     } else {
+      // Use EXISTING section ID
       sectionId = _selectedSection!.id;
     }
 
+    // 2. Prepare Student List
     final List<Student> students = [];
     for (int i = 0; i < _studentNameControllers.length; i++) {
       final studentName = _studentNameControllers[i].text.trim();
       final studentId = _studentIdControllers[i].text.trim();
 
+      // Only add students where both fields are filled
       if (studentName.isNotEmpty && studentId.isNotEmpty) {
         students.add(Student(id: studentId, name: studentName));
       }
@@ -192,10 +198,19 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       return;
     }
 
+    // 3. Perform Enrollment using the CORRECT Database Function 🛠️
     try {
-      await db.bulkInsertEnrollments(students, sectionId!, [
-        _selectedClassType!,
-      ]);
+      if (isNewSection) {
+        // 🟢 NEW SECTION: Use OVERWRITE (to set the initial roster)
+        await db.bulkInsertEnrollments_Overwrite(students, sectionId!, [
+          _selectedClassType!,
+        ]);
+      } else {
+        // ✅ EXISTING SECTION: Use ADD (to preserve existing students)
+        await db.addStudentsToEnrollments(students, sectionId!, [
+          _selectedClassType!,
+        ]);
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -215,6 +230,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
       setState(() {
         _selectedSection = null;
+        // Keep only one row visible after saving
         while (_studentNameControllers.length > 1) {
           _removeStudentRow(_studentNameControllers.length - 1);
         }

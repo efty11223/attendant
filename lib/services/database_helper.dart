@@ -138,9 +138,11 @@ class DatabaseHelper {
   // --- Student & Enrollment Operations ---
   // -------------------------------------------------------------------
 
-  /// **FIXED:** Performs student insertion and enrollment for ALL class types in a
-  /// single atomic transaction to prevent silent failures.
-  Future<int> bulkInsertEnrollments(
+  /// **MODIFIED (Renamed):** Performs a FULL ROSTER REPLACE (Wipe and Insert).
+  /// This function **deletes** ALL existing student enrollments for the given
+  /// `sectionId` and `classType` before inserting the new list.
+  /// Use this when creating a new section or when replacing the roster (e.g., CSV import).
+  Future<int> bulkInsertEnrollments_Overwrite(
     List<Student> students,
     int sectionId,
     List<String> classTypes, // Accepts a list: ['Theory', 'Lab']
@@ -182,8 +184,44 @@ class DatabaseHelper {
     return students.length;
   }
 
-  // NOTE: Previous helper methods like insertStudents and insertEnrollments are removed
-  // or replaced by bulkInsertEnrollments to avoid confusion and ensure correct usage.
+  /// 🎯 NEW FIX: Performs student insertion and enrollment without deleting existing ones.
+  /// Use this when manually adding NEW students to an existing section.
+  /// Existing students are PRESERVED.
+  Future<int> addStudentsToEnrollments(
+    List<Student> students,
+    int sectionId,
+    List<String> classTypes,
+  ) async {
+    final db = await database;
+    int insertedCount = 0;
+
+    await db.transaction((txn) async {
+      for (var student in students) {
+        // 1. Ensure student exists in global student table (using REPLACE is safest)
+        await txn.insert(tableStudents, {
+          'id': student.id,
+          'name': student.name,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+        // 2. Attempt to enroll the student for each class type
+        // (using IGNORE to prevent duplicates if student is already enrolled)
+        for (final classType in classTypes) {
+          final result = await txn.insert(tableEnrollments, {
+            'student_id': student.id,
+            'section_id': sectionId,
+            'class_type': classType,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+          // If result is > 0, an insertion occurred (it was a new enrollment)
+          if (result > 0) {
+            insertedCount++;
+          }
+        }
+      }
+    });
+
+    return insertedCount;
+  }
 
   Future<int> deleteEnrollment(
     int sectionId,
@@ -301,13 +339,6 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
-    // This complex SQL query performs the necessary aggregation:
-    // 1. SELECT: Pulls the student name and ID.
-    // 2. LEFT JOIN: Joins the enrolled students (E) to their attendance records (A).
-    // 3. WHERE: Filters the results for the specific section and class type.
-    // 4. GROUP BY: Groups the results by student so aggregate functions work per student.
-    // 5. COUNT(A.a_date): Counts the total number of attendance records (classes held).
-    // 6. SUM(CASE...): Sums the count of records where the student was present (is_present = 1).
     return await db.rawQuery(
       '''
       SELECT 
