@@ -87,7 +87,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text(
           'Confirm Deletion',
-          style: TextStyle(color: Colors.red),
+          style: TextStyle(color: Color.fromARGB(255, 237, 65, 53)),
         ),
         content: Text(
           'Are you sure you want to permanently delete section "${section.name} - ${section.semester}"?\n\nThis will delete **ALL** related student enrollments and attendance records for this section.',
