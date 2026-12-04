@@ -94,13 +94,53 @@ class DatabaseHelper {
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 5) {
-      await db.execute('DROP TABLE IF EXISTS $tableAttendance');
-      await db.execute('DROP TABLE IF EXISTS $tableEnrollments');
-      await db.execute('DROP TABLE IF EXISTS $tableStudents');
-      await db.execute('DROP TABLE IF EXISTS $tableSections');
-      await _onCreate(db, newVersion);
+    if (oldVersion >= 5) return;
+    if (oldVersion != 1 && oldVersion != 2) {
+      throw StateError(
+        'No safe database migration exists from version $oldVersion.',
+      );
     }
+
+    const legacySections = 'sections_legacy_migration';
+    const legacyStudents = 'students_legacy_migration';
+    const legacyAttendance = 'attendance_legacy_migration';
+
+    await db.execute(
+      'ALTER TABLE $tableAttendance RENAME TO $legacyAttendance',
+    );
+    await db.execute('ALTER TABLE $tableStudents RENAME TO $legacyStudents');
+    await db.execute('ALTER TABLE $tableSections RENAME TO $legacySections');
+    await _onCreate(db, newVersion);
+
+    final semesterExpression = oldVersion == 1 ? "'unknown'" : 'semester';
+    await db.execute('''
+      INSERT INTO $tableSections (id, name, semester)
+      SELECT id, name, $semesterExpression FROM $legacySections
+    ''');
+    await db.execute('''
+      INSERT INTO $tableStudents (id, name)
+      SELECT id, name FROM $legacyStudents
+    ''');
+
+    // Legacy rosters become both components; unclassified history stays in Theory.
+    await db.execute('''
+      INSERT INTO $tableEnrollments (student_id, section_id, class_type)
+      SELECT id, section_id, 'Theory' FROM $legacyStudents
+    ''');
+    await db.execute('''
+      INSERT INTO $tableEnrollments (student_id, section_id, class_type)
+      SELECT id, section_id, 'Lab' FROM $legacyStudents
+    ''');
+    await db.execute('''
+      INSERT INTO $tableAttendance
+        (student_id, section_id, class_type, a_date, is_present)
+      SELECT student_id, section_id, 'Theory', date, is_present
+      FROM $legacyAttendance
+    ''');
+
+    await db.execute('DROP TABLE $legacyAttendance');
+    await db.execute('DROP TABLE $legacyStudents');
+    await db.execute('DROP TABLE $legacySections');
   }
 
   // -------------------------------------------------------------------

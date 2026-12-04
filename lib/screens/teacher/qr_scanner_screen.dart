@@ -21,9 +21,6 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
   bool _isScanned = false;
   final db = DatabaseHelper.instance; // Use singleton instance
 
-  // Define the class types that a full section QR import should enroll into
-  final List<String> _importClassTypes = const ['Theory', 'Lab'];
-
   @override
   void dispose() {
     cameraController.dispose();
@@ -51,47 +48,81 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     debugPrint('Barcode found! $code');
 
     try {
-      final Map<String, dynamic> qrData = jsonDecode(code);
-      final int sectionId = qrData['section_id'];
-      final String sectionName = qrData['section_name'];
-      final String semester = qrData['semester'];
-      final List<dynamic> studentsData = qrData['students'];
-
-      // 1. Insert or Update the Section
-      // The section is required as a parent record
-      await db.insertSection(
-        Section(id: sectionId, name: sectionName, semester: semester),
-      );
-
-      // 2. Prepare student data (Note: sectionId is ignored by the Student model now)
-      final List<Student> studentsToSave = studentsData.map((s) {
-        return Student(
-          id: s['id'],
-          name: s['name'],
-          // sectionId is removed here as it's no longer part of the global Student model's primary concern
-        );
-      }).toList();
-
-      if (studentsToSave.isEmpty) {
-        throw Exception('QR Code contains no valid student records.');
+      final decodedData = jsonDecode(code);
+      if (decodedData is! Map<String, dynamic>) {
+        throw const FormatException('QR code must contain a JSON object.');
       }
 
-      // 3. 🚀 CRITICAL FIX: Use bulkInsertEnrollments
-      // This single atomic call handles:
-      // a) Upserting students into the global students table.
-      // b) Deleting old enrollments for this section/class type.
-      // c) Inserting new enrollments for ALL specified class types ('Theory' & 'Lab').
-      await db.bulkInsertEnrollments_Overwrite(
-        studentsToSave,
-        sectionId,
-        _importClassTypes, // Enroll into both 'Theory' and 'Lab'
-      );
+      final sectionName = decodedData['section_name'];
+      final semester = decodedData['semester'];
+      final classType = decodedData['class_type'];
+      final studentsData = decodedData['students'];
+
+      if (sectionName is! String || sectionName.trim().isEmpty) {
+        throw const FormatException('QR code is missing the section name.');
+      }
+      if (semester is! String || semester.trim().isEmpty) {
+        throw const FormatException(
+          'QR code is missing the semester. Generate a new QR code and try again.',
+        );
+      }
+      if (classType is! String ||
+          (classType != 'Theory' && classType != 'Lab')) {
+        throw const FormatException('QR code has an invalid class type.');
+      }
+      if (studentsData is! List || studentsData.isEmpty) {
+        throw const FormatException('QR code contains no student records.');
+      }
+
+      final studentsToSave = <Student>[];
+      for (final studentData in studentsData) {
+        if (studentData is! Map<String, dynamic>) {
+          throw const FormatException('QR code contains an invalid student.');
+        }
+
+        final studentId = studentData['id'];
+        final studentName = studentData['name'];
+        if (studentId is! String ||
+            studentId.trim().isEmpty ||
+            studentName is! String ||
+            studentName.trim().isEmpty) {
+          throw const FormatException(
+            'QR code contains a student without a valid ID and name.',
+          );
+        }
+
+        studentsToSave.add(Student(id: studentId, name: studentName));
+      }
+
+      final existingSections = await db.getSections();
+      Section? section;
+      for (final existingSection in existingSections) {
+        if (existingSection.name == sectionName &&
+            existingSection.semester == semester) {
+          section = existingSection;
+          break;
+        }
+      }
+
+      final sectionId =
+          section?.id ??
+          await db.insertSection(
+            Section(name: sectionName, semester: semester),
+          );
+      if (sectionId == null || sectionId == 0) {
+        throw Exception('Could not create or find the imported section.');
+      }
+
+      // Replace the roster for the class type selected in the QR code.
+      await db.bulkInsertEnrollments_Overwrite(studentsToSave, sectionId, [
+        classType,
+      ]);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ Successfully imported section "$sectionName" with ${studentsToSave.length} students enrolled in ${_importClassTypes.join(' & ')}.',
+              'Successfully imported section "$sectionName" ($semester, $classType) with ${studentsToSave.length} students.',
             ),
             backgroundColor: Colors.green,
           ),
@@ -109,9 +140,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         );
       }
       // Re-enable scanning on error
-      setState(() {
-        _isScanned = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isScanned = false;
+        });
+      }
     }
   }
 

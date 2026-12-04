@@ -79,8 +79,8 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
         // Attendance record exists: use its value
         isPresent = attendanceData[recordIndex]['is_present'] == 1;
       } else {
-        // No attendance record exists for this date: default to present (true)
-        isPresent = true;
+        // New attendance starts absent; teachers mark attending students present.
+        isPresent = false;
       }
       fetchedAttendance[student.id] = isPresent;
     }

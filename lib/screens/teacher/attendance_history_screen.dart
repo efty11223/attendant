@@ -246,9 +246,18 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
                           rows: _attendanceRecords.map((record) {
                             final studentName = record['student_name'] ?? 'N/A';
                             final studentId = record['student_id'] ?? 'N/A';
-                            final isPresent = record['is_present'] == 1;
-                            final status = isPresent ? 'Present' : 'Absent';
-                            final statusColor = isPresent
+                            final attendanceValue = record['is_present'];
+                            final bool? isPresent = attendanceValue == null
+                                ? null
+                                : attendanceValue == 1;
+                            final status = isPresent == null
+                                ? 'Not recorded'
+                                : isPresent
+                                ? 'Present'
+                                : 'Absent';
+                            final statusColor = isPresent == null
+                                ? Colors.grey
+                                : isPresent
                                 ? Colors.green
                                 : Colors.red;
 

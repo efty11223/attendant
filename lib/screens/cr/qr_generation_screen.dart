@@ -102,6 +102,7 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
       final Map<String, dynamic> dataToEncode = {
         'section_id': _selectedSection!.id,
         'section_name': _selectedSection!.name,
+        'semester': _selectedSection!.semester,
         'class_type': _selectedClassType,
         'students': studentListForQR,
       };
