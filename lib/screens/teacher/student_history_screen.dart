@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class StudentHistoryScreen extends StatefulWidget {
   static const routeName = '/student-history';
@@ -92,7 +93,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
     final int totalClasses = summary['total']!.toInt();
     final int totalPresent = summary['present']!.toInt();
 
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: Text('${widget.student.name}\'s Attendance')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -136,7 +137,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
                         'Attended',
                         '$totalPresent/$totalClasses',
                         Icons.school,
-                        Colors.blue,
+                        Theme.of(context).colorScheme.primary,
                       ),
                       _buildSummaryItem(
                         'Percentage',
@@ -209,6 +210,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
         ),
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 
   // 🎯 NEW: Helper Widget for Summary Items

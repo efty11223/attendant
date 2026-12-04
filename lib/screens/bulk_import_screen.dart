@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:attendant/services/csv_importer.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart'; // 🎯 NEW: Import Section model
+import 'package:attendant/theme/app_themes.dart';
 import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 
 class BulkImportScreen extends StatefulWidget {
@@ -234,12 +235,8 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 244, 247, 246),
-      appBar: AppBar(
-        backgroundColor: const Color.fromARGB(255, 244, 247, 246),
-        title: const Text('Bulk Student Import'),
-      ),
+    final scaffold = Scaffold(
+      appBar: AppBar(title: const Text('Bulk Student Import')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -307,7 +304,7 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
                 style: TextStyle(
                   color: _statusMessage.startsWith('❌')
                       ? Colors.red
-                      : Colors.green.shade800,
+                      : AppThemes.crPrimary,
                 ),
               ),
               const SizedBox(height: 40),
@@ -321,5 +318,6 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
         ),
       ),
     );
+    return AppThemes.cr(context, scaffold);
   }
 }

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:flutter_datetime_picker_plus/flutter_datetime_picker_plus.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class AttendanceHistoryScreen extends StatefulWidget {
   static const routeName = '/attendance-history';
@@ -126,7 +127,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Attendance History')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -285,5 +286,6 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
         ),
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

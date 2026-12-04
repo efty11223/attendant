@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class SectionReportScreen extends StatefulWidget {
   static const routeName = '/section-report';
@@ -163,7 +164,7 @@ class _SectionReportScreenState extends State<SectionReportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Section Attendance Report')),
       body: Column(
         children: [
@@ -271,5 +272,6 @@ class _SectionReportScreenState extends State<SectionReportScreen> {
         ],
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

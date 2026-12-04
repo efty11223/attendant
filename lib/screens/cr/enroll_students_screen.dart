@@ -5,6 +5,7 @@ import 'package:attendant/models/student.dart';
 import 'package:attendant/screens/cr/manage_students_screen.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/services/student_enrollment_rules.dart';
+import 'package:attendant/theme/app_themes.dart';
 import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 
 class EnrollStudentsScreen extends StatefulWidget {
@@ -370,10 +371,13 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Enroll Students')),
       body: _buildEnrollNewTab(),
     );
+    return widget.enableRosterManagement
+        ? AppThemes.teacher(context, scaffold)
+        : AppThemes.cr(context, scaffold);
   }
 
   Widget _buildEnrollNewTab() {

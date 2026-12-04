@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/theme/app_themes.dart';
 import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 import 'package:attendant/widgets/edit_student_record_dialog.dart';
 
@@ -227,7 +228,7 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: Text('Students in ${widget.section.name} (${widget.classType})'),
       ),
@@ -295,6 +296,9 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
         child: const Icon(Icons.add),
       ),
     );
+    return widget.allowStudentRecordEditing
+        ? AppThemes.teacher(context, scaffold)
+        : AppThemes.cr(context, scaffold);
   }
 }
 

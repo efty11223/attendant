@@ -14,6 +14,7 @@ import 'package:attendant/screens/teacher/student_records_screen.dart';
 import 'package:attendant/screens/section_report_screen.dart';
 // 🎯 NEW IMPORT: Import Settings Screen
 import 'package:attendant/screens/settings_screen.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class TeacherHomeScreen extends StatefulWidget {
   static const routeName = '/teacher-home';
@@ -158,10 +159,10 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     // This is the corrected way to access the AuthService
     final authService = Provider.of<AuthService>(context, listen: false);
 
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 225, 218, 216),
+    final scaffold = Scaffold(
+      backgroundColor: AppThemes.teacherBackground,
       appBar: AppBar(
-        backgroundColor: const Color.fromARGB(230, 86, 64, 60),
+        backgroundColor: AppThemes.teacherPrimary,
         title: const Text(
           'Teacher Home',
           style: TextStyle(color: Color.fromARGB(255, 239, 233, 233)),
@@ -179,12 +180,12 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
         ],
       ),
       drawer: Drawer(
-        backgroundColor: const Color.fromARGB(255, 225, 218, 216),
+        backgroundColor: AppThemes.teacherBackground,
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[
             const DrawerHeader(
-              decoration: BoxDecoration(color: Color.fromARGB(230, 86, 64, 60)),
+              decoration: BoxDecoration(color: AppThemes.teacherPrimary),
               child: Text(
                 'Teacher Dashboard',
                 style: TextStyle(
@@ -228,7 +229,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             ListTile(
               leading: const Icon(
                 Icons.analytics_outlined,
-                color: Color.fromARGB(251, 190, 169, 107),
+                color: AppThemes.teacherSecondary,
               ),
               title: const Text('View Section Reports'),
               subtitle: const Text('Class-wide attendance statistics'),
@@ -250,7 +251,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             ListTile(
               leading: const Icon(
                 Icons.settings,
-                color: Color.fromARGB(255, 86, 64, 60),
+                color: AppThemes.teacherPrimary,
               ),
               title: const Text('Settings & Utilities'),
               onTap: () {
@@ -300,7 +301,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                 itemBuilder: (ctx, index) {
                   final section = _sections[index];
                   return Card(
-                    color: const Color.fromARGB(255, 233, 226, 224),
+                    color: AppThemes.teacherSurface,
                     margin: const EdgeInsets.symmetric(
                       horizontal: 15,
                       vertical: 8,
@@ -309,7 +310,7 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                       leading: const Icon(
                         Icons.folder_shared,
                         size: 40,
-                        color: Color.fromARGB(255, 86, 64, 60),
+                        color: AppThemes.teacherPrimary,
                       ),
                       title: Text(
                         section.name,
@@ -341,5 +342,6 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
         label: const Text('Manage Sections'),
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/models/student_record_status.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/theme/app_themes.dart';
 import 'package:attendant/widgets/edit_student_record_dialog.dart';
 
 class TeacherStudentRecordsScreen extends StatefulWidget {
@@ -100,10 +101,10 @@ class _TeacherStudentRecordsScreenState
 
     final enrollmentDescription = status.enrollmentCount == 0
         ? 'Not currently enrolled'
-        : 'Enrolled in ${status.enrollmentCount} class roster(s)';
+        : 'Enrolled in ${status.enrollmentCount} class ${status.enrollmentCount == 1 ? 'roster' : 'rosters'}';
     final attendanceDescription = status.attendanceCount == 0
         ? 'no attendance history'
-        : '${status.attendanceCount} attendance record(s)';
+        : '${status.attendanceCount} attendance ${status.attendanceCount == 1 ? 'record' : 'records'}';
     return '$enrollmentDescription, $attendanceDescription.';
   }
 
@@ -164,7 +165,7 @@ class _TeacherStudentRecordsScreenState
   @override
   Widget build(BuildContext context) {
     final filteredStudents = _filteredStudents;
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Student Records')),
       body: Column(
         children: [
@@ -260,5 +261,6 @@ class _TeacherStudentRecordsScreenState
         ],
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

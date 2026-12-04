@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'dart:convert';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class QRGenerationScreen extends StatefulWidget {
   static const routeName = '/qr-generation';
@@ -123,7 +124,7 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Generate QR Code for Section')),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -255,5 +256,6 @@ class _QRGenerationScreenState extends State<QRGenerationScreen> {
         ),
       ),
     );
+    return AppThemes.cr(context, scaffold);
   }
 }

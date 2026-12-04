@@ -6,6 +6,7 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/screens/teacher/student_history_screen.dart';
 import 'package:attendant/models/attendance_record.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class TakeAttendanceScreen extends StatefulWidget {
   final Section section;
@@ -141,7 +142,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: Text('${widget.section.name} Attendance'),
         actions: [
@@ -157,16 +158,19 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                   child: Row(
                     children: [
                       // Date Selector
-                      const Icon(Icons.calendar_today, color: Colors.blue),
+                      Icon(
+                        Icons.calendar_today,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                       const SizedBox(width: 8),
                       TextButton(
                         onPressed: () => _selectDate(context),
                         child: Text(
                           'Date: ${_selectedDate.toLocal().toString().split(' ')[0]}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.black,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -224,7 +228,7 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
                         title: Text(student.name),
                         subtitle: Text('ID: ${student.id}'),
                         trailing: IconButton(
-                          icon: const Icon(Icons.history, color: Colors.blue),
+                          icon: const Icon(Icons.history),
                           onPressed: () {
                             // NOTE: Since StudentHistoryScreen now requires sectionId,
                             // we pass it via arguments or directly to the constructor
@@ -244,5 +248,6 @@ class _TakeAttendanceScreenState extends State<TakeAttendanceScreen> {
               ],
             ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

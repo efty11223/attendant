@@ -7,6 +7,7 @@ import 'package:attendant/models/student.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/services/student_enrollment_rules.dart';
 import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
+import 'package:attendant/theme/app_themes.dart';
 import 'dart:convert'; // For jsonDecode
 
 class QRScannerScreen extends StatefulWidget {
@@ -198,7 +199,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Scan QR Code - Bulk Import')),
       body: Column(
         children: <Widget>[
@@ -227,5 +228,6 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         ],
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }

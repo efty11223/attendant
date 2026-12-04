@@ -5,6 +5,7 @@ import 'package:attendant/services/database_backup_service.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class SettingsScreen extends StatefulWidget {
   static const routeName = '/settings';
@@ -198,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
@@ -246,6 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+    return AppThemes.teacher(context, scaffold);
   }
 }
 

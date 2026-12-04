@@ -9,6 +9,7 @@ import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/cr/qr_generation_screen.dart';
 import 'package:attendant/screens/cr/manage_students_screen.dart';
 import 'package:attendant/screens/bulk_import_screen.dart';
+import 'package:attendant/theme/app_themes.dart';
 
 class CRHomeScreen extends StatefulWidget {
   static const routeName = '/cr-home';
@@ -21,8 +22,8 @@ class CRHomeScreen extends StatefulWidget {
 
 class _CRHomeScreenState extends State<CRHomeScreen> {
   // Define the new colors here for easy use
-  static const Color _darkSlate = Color(0xFF454851);
-  static const Color _mainGreen = Color.fromARGB(255, 73, 105, 98);
+  static const Color _darkSlate = AppThemes.crSecondary;
+  static const Color _mainGreen = AppThemes.crPrimary;
 
   final db = DatabaseHelper.instance;
   List<Section> _sections = [];
@@ -88,9 +89,9 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context, listen: false);
 
-    return Scaffold(
+    final scaffold = Scaffold(
       // 1. Scaffold Background Color
-      backgroundColor: const Color.fromARGB(255, 244, 247, 246),
+      backgroundColor: AppThemes.crBackground,
       appBar: AppBar(
         // Optionally update AppBar color
         backgroundColor: _mainGreen,
@@ -106,7 +107,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         ],
       ),
       drawer: Drawer(
-        backgroundColor: const Color.fromARGB(255, 244, 247, 246),
+        backgroundColor: AppThemes.crBackground,
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[
@@ -176,7 +177,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
                   final section = _sections[index];
                   return Card(
                     // Set card color to blend slightly with the background
-                    color: Colors.white,
+                    color: AppThemes.crSurface,
                     margin: const EdgeInsets.symmetric(
                       horizontal: 15,
                       vertical: 8,
@@ -213,5 +214,6 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
         child: const Icon(Icons.add),
       ),
     );
+    return AppThemes.cr(context, scaffold);
   }
 }
