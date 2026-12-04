@@ -2,12 +2,17 @@
 import 'package:flutter/material.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
+import 'package:attendant/screens/cr/manage_students_screen.dart';
 import 'package:attendant/services/database_helper.dart';
+import 'package:attendant/services/student_enrollment_rules.dart';
+import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 
 class EnrollStudentsScreen extends StatefulWidget {
   static const routeName = '/enroll-students';
 
-  const EnrollStudentsScreen({super.key});
+  final bool enableRosterManagement;
+
+  const EnrollStudentsScreen({super.key, this.enableRosterManagement = false});
 
   @override
   State<EnrollStudentsScreen> createState() => _EnrollStudentsScreenState();
@@ -16,8 +21,45 @@ class EnrollStudentsScreen extends StatefulWidget {
 class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   final db = DatabaseHelper.instance;
 
-  final List<String> _classTypes = ['Theory', 'Lab'];
+  static const String _bothClassTypesOption = 'Both (Theory and Lab)';
+  final List<String> _classTypes = const ['Theory', 'Lab'];
   String? _selectedClassType;
+
+  List<String> get _selectedClassTypes {
+    if (_selectedClassType == _bothClassTypesOption) return _classTypes;
+    if (_classTypes.contains(_selectedClassType)) return [_selectedClassType!];
+    return const [];
+  }
+
+  Future<void> _openSelectedClassRoster() async {
+    final section = _selectedSection;
+    if (section == null) return;
+
+    final classType = _selectedClassTypes.length == 1
+        ? _selectedClassTypes.single
+        : await showDialog<String>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('Choose a class roster to manage'),
+              children: _classTypes
+                  .map(
+                    (classType) => SimpleDialogOption(
+                      onPressed: () => Navigator.pop(context, classType),
+                      child: Text(classType),
+                    ),
+                  )
+                  .toList(),
+            ),
+          );
+    if (classType == null || !mounted) return;
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ManageStudentsScreen(section: section, classType: classType),
+      ),
+    );
+  }
 
   final _sectionNameController = TextEditingController();
   final _semesterController = TextEditingController();
@@ -54,6 +96,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
       _isLoading = true;
     });
     final sectionsData = await db.getSections();
+    if (!mounted) return;
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
@@ -139,50 +182,16 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
   }
 
   Future<void> _saveSectionAndStudents() async {
-    if (!_formKey.currentState!.validate() || _selectedClassType == null) {
+    final selectedClassTypes = _selectedClassTypes;
+    if (!_formKey.currentState!.validate() || selectedClassTypes.isEmpty) {
       return;
     }
-    setState(() {
-      _isLoading = true;
-    });
 
-    int? sectionId;
-    final bool isNewSection = _selectedSection == null; // Determine mode
-
-    // 1. Handle Section Creation/Selection
-    if (isNewSection) {
-      // Create NEW section
-      final newSection = Section(
-        name: _sectionNameController.text.trim(),
-        semester: _semesterController.text.trim(),
-      );
-      sectionId = await db.insertSection(newSection);
-
-      if (sectionId == 0) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Error: A section with this name and semester already exists.',
-              ),
-            ),
-          );
-        }
-        setState(() => _isLoading = false);
-        return;
-      }
-    } else {
-      // Use EXISTING section ID
-      sectionId = _selectedSection!.id;
-    }
-
-    // 2. Prepare Student List
     final List<Student> students = [];
     for (int i = 0; i < _studentNameControllers.length; i++) {
       final studentName = _studentNameControllers[i].text.trim();
       final studentId = _studentIdControllers[i].text.trim();
 
-      // Only add students where both fields are filled
       if (studentName.isNotEmpty && studentId.isNotEmpty) {
         students.add(Student(id: studentId, name: studentName));
       }
@@ -194,48 +203,157 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
           const SnackBar(content: Text('Please add at least one student.')),
         );
       }
-      setState(() => _isLoading = false);
       return;
     }
 
-    // 3. Perform Enrollment using the CORRECT Database Function 🛠️
+    final isNewSection = _selectedSection == null;
+    var sectionId = _selectedSection?.id;
+    if (!isNewSection && sectionId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The selected section is invalid.')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
     try {
-      if (isNewSection) {
-        // 🟢 NEW SECTION: Use OVERWRITE (to set the initial roster)
-        await db.bulkInsertEnrollments_Overwrite(students, sectionId!, [
-          _selectedClassType!,
-        ]);
-      } else {
-        // ✅ EXISTING SECTION: Use ADD (to preserve existing students)
-        await db.addStudentsToEnrollments(students, sectionId!, [
-          _selectedClassType!,
-        ]);
+      final enrolledIdsByClassType = <String, Set<String>>{};
+      if (sectionId != null) {
+        for (final classType in selectedClassTypes) {
+          final currentStudents = await db.getStudentsBySectionAndClass(
+            sectionId,
+            classType,
+          );
+          enrolledIdsByClassType[classType] = currentStudents
+              .map((student) => student.id)
+              .toSet();
+        }
       }
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${students.length} students enrolled in ${(_selectedSection?.name ?? _sectionNameController.text)} - $_selectedClassType!',
+      final alreadyEnrolledInAllTargets = students
+          .where(
+            (student) => selectedClassTypes.every(
+              (classType) =>
+                  enrolledIdsByClassType[classType]?.contains(student.id) ??
+                  false,
             ),
-          ),
+          )
+          .toList();
+      final alreadyEnrolledIds = alreadyEnrolledInAllTargets
+          .map((student) => student.id)
+          .toSet();
+      if (selectedClassTypes.length == 1 &&
+          alreadyEnrolledInAllTargets.isNotEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Already enrolled in this class: ${alreadyEnrolledInAllTargets.map((student) => student.id).join(', ')}.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final studentsToEnroll = students
+          .where((student) => !alreadyEnrolledIds.contains(student.id))
+          .toList();
+      if (studentsToEnroll.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'All listed students are already enrolled in both Theory and Lab.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      final existingStudents = await db.getStudentsByIds(
+        studentsToEnroll.map((student) => student.id),
+      );
+      final sectionName =
+          _selectedSection?.name ?? _sectionNameController.text.trim();
+      final semester =
+          _selectedSection?.semester ?? _semesterController.text.trim();
+      final classTypeLabel = selectedClassTypes.length == 2
+          ? 'Theory and Lab'
+          : selectedClassTypes.single;
+      if (!mounted) return;
+      if (!await confirmExistingStudents(
+        context: context,
+        students: existingStudents.values,
+        target: '$sectionName - $semester - $classTypeLabel',
+      )) {
+        return;
+      }
+
+      if (isNewSection) {
+        sectionId = await db.insertSection(
+          Section(name: sectionName, semester: semester),
+        );
+        if (sectionId == null || sectionId == 0) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'A section with this name and semester already exists.',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      }
+
+      final int insertedCount;
+      if (isNewSection) {
+        insertedCount = await db.bulkInsertEnrollments_Overwrite(
+          studentsToEnroll,
+          sectionId!,
+          selectedClassTypes,
+        );
+      } else {
+        insertedCount = await db.addStudentsToEnrollments(
+          studentsToEnroll,
+          sectionId!,
+          selectedClassTypes,
         );
       }
 
-      // Reset UI state
+      if (!mounted) return;
+      final enrollmentLabel = insertedCount == 1 ? 'enrollment' : 'enrollments';
+      final studentLabel = studentsToEnroll.length == 1
+          ? 'student'
+          : 'students';
+      final addedStudentLabel = insertedCount == 1 ? 'student' : 'students';
+      final alreadyEnrolledLabel = alreadyEnrolledIds.length == 1
+          ? 'student was'
+          : 'students were';
+      final resultMessage = selectedClassTypes.length == 2
+          ? 'Added $insertedCount $enrollmentLabel across Theory and Lab for ${studentsToEnroll.length} $studentLabel to $sectionName.${alreadyEnrolledIds.isEmpty ? '' : ' ${alreadyEnrolledIds.length} $alreadyEnrolledLabel already in both classes.'}'
+          : 'Added $insertedCount $addedStudentLabel to $sectionName - $classTypeLabel.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(resultMessage)));
+
       _sectionNameController.clear();
       _semesterController.clear();
+      for (var index = _studentNameControllers.length - 1; index > 0; index--) {
+        _studentNameControllers[index].dispose();
+        _studentIdControllers[index].dispose();
+        _studentNameControllers.removeAt(index);
+        _studentIdControllers.removeAt(index);
+      }
       _studentNameControllers.first.clear();
       _studentIdControllers.first.clear();
-
       setState(() {
         _selectedSection = null;
-        // Keep only one row visible after saving
-        while (_studentNameControllers.length > 1) {
-          _removeStudentRow(_studentNameControllers.length - 1);
-        }
       });
-      _fetchSections();
+      await _fetchSections();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -243,9 +361,7 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
         );
       }
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -365,10 +481,12 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                   DropdownButtonFormField<String>(
                     value: _selectedClassType,
                     decoration: const InputDecoration(
-                      labelText: 'Select Class Type (Theory or Lab)',
+                      labelText: 'Select Class Type',
                       border: OutlineInputBorder(),
                     ),
-                    items: _classTypes.map((String type) {
+                    items: [..._classTypes, _bothClassTypesOption].map((
+                      String type,
+                    ) {
                       return DropdownMenuItem<String>(
                         value: type,
                         child: Text(type),
@@ -383,6 +501,16 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                         value == null ? 'Please select a class type.' : null,
                   ),
                   const SizedBox(height: 24),
+
+                  if (widget.enableRosterManagement && _selectedSection != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: OutlinedButton.icon(
+                        onPressed: _isLoading ? null : _openSelectedClassRoster,
+                        icon: const Icon(Icons.manage_accounts_outlined),
+                        label: const Text('Manage Selected Class Roster'),
+                      ),
+                    ),
 
                   // --- 3. Student List ---
                   const Text(
@@ -449,6 +577,13 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                                 }
                                 if (!Student.hasValidId(studentId)) {
                                   return 'Student ID must contain digits only.';
+                                }
+                                if (findDuplicateStudentIds(
+                                  _studentIdControllers.map(
+                                    (controller) => controller.text,
+                                  ),
+                                ).contains(studentId)) {
+                                  return 'Student ID is repeated in this list.';
                                 }
                                 return null;
                               },

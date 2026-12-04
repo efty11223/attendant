@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:attendant/services/csv_importer.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart'; // 🎯 NEW: Import Section model
+import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 
 class BulkImportScreen extends StatefulWidget {
   static const routeName = '/bulk-import';
@@ -167,6 +168,43 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       }
 
       final students = parsedCsv.students;
+      final existingStudents = await dbHelper.getStudentsByIds(
+        students.map((student) => student.id),
+      );
+      final currentTheoryStudents = await dbHelper.getStudentsBySectionAndClass(
+        targetSectionId,
+        'Theory',
+      );
+      final currentLabStudents = await dbHelper.getStudentsBySectionAndClass(
+        targetSectionId,
+        'Lab',
+      );
+      final currentTheoryIds = currentTheoryStudents
+          .map((student) => student.id)
+          .toSet();
+      final currentLabIds = currentLabStudents
+          .map((student) => student.id)
+          .toSet();
+      final alreadyInBothClasses = currentTheoryIds.intersection(currentLabIds);
+      final studentsToReuse = existingStudents.values
+          .where((student) => !alreadyInBothClasses.contains(student.id))
+          .toList();
+      if (!mounted) return;
+      final confirmed = await confirmExistingStudents(
+        context: context,
+        students: studentsToReuse,
+        target:
+            '${_selectedSection!.name} - ${_selectedSection!.semester} (Theory and Lab)',
+      );
+      if (!mounted) return;
+      if (!confirmed) {
+        setState(() {
+          _statusMessage = 'Import cancelled. No roster changes were made.';
+          _isLoading = false;
+        });
+        return;
+      }
+
       setState(
         () => _statusMessage =
             'Found ${students.length} student(s). Importing to ${_selectedSection!.name} (${_targetClassTypes.join(' & ')})...',

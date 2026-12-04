@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:attendant/services/auth_service.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/section.dart';
+import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/teacher/take_attendance_screen.dart';
 import 'package:attendant/screens/teacher/qr_scanner_screen.dart';
 import 'package:attendant/screens/teacher/attendance_history_screen.dart';
@@ -38,10 +39,23 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
       _isLoading = true;
     });
     final sectionsData = await db.getSections();
+    if (!mounted) return;
     setState(() {
       _sections = sectionsData;
       _isLoading = false;
     });
+  }
+
+  Future<void> _openSectionManagement() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            const EnrollStudentsScreen(enableRosterManagement: true),
+      ),
+    );
+    if (mounted) {
+      await _fetchSections();
+    }
   }
 
   // 🎯 Function to handle section deletion for teachers (KEPT AS IS)
@@ -179,6 +193,15 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               ),
             ),
             ListTile(
+              leading: const Icon(Icons.group_add),
+              title: const Text('Manage Sections & Students'),
+              subtitle: const Text('Create sections or add students'),
+              onTap: () {
+                Navigator.pop(context);
+                _openSectionManagement();
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.qr_code_scanner),
               title: const Text('Scan QR to Import Section'),
               onTap: () {
@@ -236,10 +259,24 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _sections.isEmpty
-          ? const Center(
-              child: Text(
-                'No sections found. Please scan a QR code to import student data.',
-                textAlign: TextAlign.center,
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'No sections yet. Create a section and add students, or import a section with a QR code.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _openSectionManagement,
+                      icon: const Icon(Icons.group_add),
+                      label: const Text('Create Section / Add Students'),
+                    ),
+                  ],
+                ),
               ),
             )
           : RefreshIndicator(
@@ -284,6 +321,11 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                 },
               ),
             ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openSectionManagement,
+        icon: const Icon(Icons.group_add),
+        label: const Text('Manage Sections'),
+      ),
     );
   }
 }

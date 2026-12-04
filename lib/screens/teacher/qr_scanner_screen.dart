@@ -5,6 +5,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/models/section.dart';
+import 'package:attendant/services/student_enrollment_rules.dart';
+import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
 import 'dart:convert'; // For jsonDecode
 
 class QRScannerScreen extends StatefulWidget {
@@ -75,6 +77,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       }
 
       final studentsToSave = <Student>[];
+      final studentIds = <String>[];
       for (final studentData in studentsData) {
         if (studentData is! Map<String, dynamic>) {
           throw const FormatException('QR code contains an invalid student.');
@@ -90,8 +93,28 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
             'QR code contains a student without a valid ID and name.',
           );
         }
+        if (!Student.hasValidId(studentId)) {
+          throw const FormatException(
+            'QR code contains a student with an invalid ID.',
+          );
+        }
+        if (!Student.hasValidName(studentName)) {
+          throw const FormatException(
+            'QR code contains a student with an invalid name.',
+          );
+        }
 
-        studentsToSave.add(Student(id: studentId, name: studentName));
+        studentIds.add(studentId);
+        studentsToSave.add(
+          Student(id: studentId.trim(), name: studentName.trim()),
+        );
+      }
+
+      final duplicateIds = findDuplicateStudentIds(studentIds);
+      if (duplicateIds.isNotEmpty) {
+        throw FormatException(
+          'QR code contains duplicate student IDs: ${duplicateIds.join(', ')}.',
+        );
       }
 
       final existingSections = await db.getSections();
@@ -104,10 +127,35 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
         }
       }
 
+      final existingStudents = await db.getStudentsByIds(
+        studentsToSave.map((student) => student.id),
+      );
+      final currentSectionId = section?.id;
+      final currentSectionStudents = currentSectionId == null
+          ? <Student>[]
+          : await db.getStudentsBySectionAndClass(currentSectionId, classType);
+      final currentEnrollmentIds = currentSectionStudents
+          .map((student) => student.id)
+          .toSet();
+      final studentsToReuse = existingStudents.values
+          .where((student) => !currentEnrollmentIds.contains(student.id))
+          .toList();
+      if (!mounted) return;
+      final confirmed = await confirmExistingStudents(
+        context: context,
+        students: studentsToReuse,
+        target: '"$sectionName" ($semester, $classType)',
+      );
+      if (!mounted) return;
+      if (!confirmed) {
+        setState(() => _isScanned = false);
+        return;
+      }
+
       final sectionId =
           section?.id ??
           await db.insertSection(
-            Section(name: sectionName, semester: semester),
+            Section(name: sectionName.trim(), semester: semester.trim()),
           );
       if (sectionId == null || sectionId == 0) {
         throw Exception('Could not create or find the imported section.');

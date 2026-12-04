@@ -9,6 +9,13 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/models/attendance_record.dart';
 
+enum StudentRecordUpdateResult {
+  updated,
+  unchanged,
+  studentNotFound,
+  studentIdAlreadyInUse,
+}
+
 class DatabaseHelper {
   DatabaseHelper._privateConstructor();
   static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
@@ -357,12 +364,13 @@ class DatabaseHelper {
     List<String> classTypes, // Accepts a list: ['Theory', 'Lab']
   ) async {
     final db = await database;
+    var insertedCount = 0;
 
     // Use a single transaction for maximum atomicity and reliability
     await db.transaction((txn) async {
       // 1. Ensure all students exist in the global student table (Parent records)
       for (var student in students) {
-        await _upsertStudent(txn, student);
+        await _insertStudentIfMissing(txn, student);
       }
 
       // 2. Perform enrollment for each class type (Child records)
@@ -376,22 +384,20 @@ class DatabaseHelper {
 
         // 2b. Insert the new enrollment records
         for (var student in students) {
-          await txn.insert(tableEnrollments, {
+          final result = await txn.insert(tableEnrollments, {
             'student_id': student.id,
             'section_id': sectionId,
             'class_type': classType,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (result > 0) insertedCount++;
         }
       }
     });
 
-    // Returns the number of unique students processed
-    return students.length;
+    return insertedCount;
   }
 
-  /// 🎯 NEW FIX: Performs student insertion and enrollment without deleting existing ones.
-  /// Use this when manually adding NEW students to an existing section.
-  /// Existing students are PRESERVED.
+  /// Adds student enrollments without overwriting existing student records.
   Future<int> addStudentsToEnrollments(
     List<Student> students,
     int sectionId,
@@ -402,7 +408,7 @@ class DatabaseHelper {
 
     await db.transaction((txn) async {
       for (var student in students) {
-        await _upsertStudent(txn, student);
+        await _insertStudentIfMissing(txn, student);
 
         // 2. Attempt to enroll the student for each class type
         // (using IGNORE to prevent duplicates if student is already enrolled)
@@ -424,7 +430,7 @@ class DatabaseHelper {
     return insertedCount;
   }
 
-  Future<void> _upsertStudent(
+  Future<void> _insertStudentIfMissing(
     DatabaseExecutor executor,
     Student student,
   ) async {
@@ -432,12 +438,116 @@ class DatabaseHelper {
       'id': student.id,
       'name': student.name,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
-    await executor.update(
-      tableStudents,
-      {'name': student.name},
-      where: 'id = ?',
-      whereArgs: [student.id],
-    );
+  }
+
+  Future<Map<String, Student>> getStudentsByIds(
+    Iterable<String> studentIds,
+  ) async {
+    final ids = studentIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return {};
+
+    final db = await database;
+    final students = <String, Student>{};
+    const batchSize = 900;
+
+    for (var start = 0; start < ids.length; start += batchSize) {
+      final batch = ids.skip(start).take(batchSize).toList();
+      final placeholders = List.filled(batch.length, '?').join(', ');
+      final rows = await db.query(
+        tableStudents,
+        where: 'id IN ($placeholders)',
+        whereArgs: batch,
+      );
+      for (final row in rows) {
+        final student = Student.fromMap(row);
+        students[student.id] = student;
+      }
+    }
+
+    return students;
+  }
+
+  Future<StudentRecordUpdateResult> updateStudentRecord({
+    required String currentId,
+    required Student updatedStudent,
+  }) async {
+    final oldId = currentId.trim();
+    final newId = updatedStudent.id.trim();
+    final newName = updatedStudent.name.trim();
+    if (!Student.hasValidId(newId)) {
+      throw ArgumentError.value(
+        newId,
+        'updatedStudent.id',
+        'Invalid student ID',
+      );
+    }
+    if (!Student.hasValidName(newName)) {
+      throw ArgumentError.value(
+        newName,
+        'updatedStudent.name',
+        'Invalid student name',
+      );
+    }
+
+    final db = await database;
+    return db.transaction((txn) async {
+      final currentRows = await txn.query(
+        tableStudents,
+        where: 'id = ?',
+        whereArgs: [oldId],
+        limit: 1,
+      );
+      if (currentRows.isEmpty) {
+        return StudentRecordUpdateResult.studentNotFound;
+      }
+
+      final currentStudent = Student.fromMap(currentRows.first);
+      if (currentStudent.id == newId && currentStudent.name == newName) {
+        return StudentRecordUpdateResult.unchanged;
+      }
+
+      if (currentStudent.id == newId) {
+        await txn.update(
+          tableStudents,
+          {'name': newName},
+          where: 'id = ?',
+          whereArgs: [oldId],
+        );
+        return StudentRecordUpdateResult.updated;
+      }
+
+      final conflictingStudents = await txn.query(
+        tableStudents,
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [newId],
+        limit: 1,
+      );
+      if (conflictingStudents.isNotEmpty) {
+        return StudentRecordUpdateResult.studentIdAlreadyInUse;
+      }
+
+      await txn.insert(tableStudents, {'id': newId, 'name': newName});
+      await txn.update(
+        tableEnrollments,
+        {'student_id': newId},
+        where: 'student_id = ?',
+        whereArgs: [oldId],
+      );
+      await txn.update(
+        tableAttendance,
+        {'student_id': newId},
+        where: 'student_id = ?',
+        whereArgs: [oldId],
+      );
+      await txn.delete(tableStudents, where: 'id = ?', whereArgs: [oldId]);
+
+      return StudentRecordUpdateResult.updated;
+    });
   }
 
   Future<int> deleteEnrollment(
