@@ -405,9 +405,20 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                                 border: const OutlineInputBorder(),
                               ),
                               validator: (value) {
-                                if (isRowMandatory &&
-                                    (value == null || value.trim().isEmpty)) {
-                                  return 'Required';
+                                final name = value?.trim() ?? '';
+                                final studentId = _studentIdControllers[index]
+                                    .text
+                                    .trim();
+                                if (!isRowMandatory &&
+                                    name.isEmpty &&
+                                    studentId.isEmpty) {
+                                  return null;
+                                }
+                                if (name.isEmpty) {
+                                  return 'Enter a student name.';
+                                }
+                                if (!Student.hasValidName(name)) {
+                                  return 'Enter a name, not a numeric ID.';
                                 }
                                 return null;
                               },
@@ -418,14 +429,26 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
                             flex: 1,
                             child: TextFormField(
                               controller: _studentIdControllers[index],
+                              keyboardType: TextInputType.number,
                               decoration: InputDecoration(
                                 labelText: 'Student ID ${index + 1}',
                                 border: const OutlineInputBorder(),
+                                helperText: 'Digits only',
                               ),
                               validator: (value) {
-                                if (isRowMandatory &&
-                                    (value == null || value.trim().isEmpty)) {
-                                  return 'Required';
+                                final studentId = value?.trim() ?? '';
+                                final name = _studentNameControllers[index].text
+                                    .trim();
+                                if (!isRowMandatory &&
+                                    studentId.isEmpty &&
+                                    name.isEmpty) {
+                                  return null;
+                                }
+                                if (studentId.isEmpty) {
+                                  return 'Enter a student ID.';
+                                }
+                                if (!Student.hasValidId(studentId)) {
+                                  return 'Student ID must contain digits only.';
                                 }
                                 return null;
                               },

@@ -275,19 +275,35 @@ class _AddStudentDialogState extends State<_AddStudentDialog> {
             TextFormField(
               controller: _idController,
               autofocus: true,
+              keyboardType: TextInputType.number,
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Student ID'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Enter a student ID.'
-                  : null,
+              decoration: const InputDecoration(
+                labelText: 'Student ID',
+                helperText: 'Digits only',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Enter a student ID.';
+                }
+                if (!Student.hasValidId(value)) {
+                  return 'Student ID must contain digits only.';
+                }
+                return null;
+              },
             ),
             TextFormField(
               controller: _nameController,
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(labelText: 'Student Name'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Enter a student name.'
-                  : null,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Enter a student name.';
+                }
+                if (!Student.hasValidName(value)) {
+                  return 'Enter a name, not a numeric ID.';
+                }
+                return null;
+              },
             ),
           ],
         ),

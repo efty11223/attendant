@@ -66,6 +66,48 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
     }
   }
 
+  Future<void> _showCsvIssues(List<CsvRowIssue> issues) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('CSV not imported'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Fix the rows below and try again. No roster changes were made.',
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: issues.length,
+                  itemBuilder: (context, index) {
+                    final issue = issues[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text('Row ${issue.rowNumber}: ${issue.message}'),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pickAndImportFile() async {
     if (_selectedSection == null) {
       setState(() {
@@ -104,16 +146,27 @@ class _BulkImportScreenState extends State<BulkImportScreen> {
       final String csvData = utf8.decode(file.bytes!);
       // Use the ID of the selected section
       final int targetSectionId = _selectedSection!.id!;
-      final students = CsvImporter.parseStudents(csvData, targetSectionId);
+      final parsedCsv = CsvImporter.parseStudents(csvData, targetSectionId);
 
-      if (students.isEmpty) {
+      if (parsedCsv.issues.isNotEmpty) {
+        setState(() {
+          _statusMessage =
+              '❌ Import stopped: ${parsedCsv.issues.length} invalid row(s). No data was changed.';
+          _isLoading = false;
+        });
+        await _showCsvIssues(parsedCsv.issues);
+        return;
+      }
+
+      if (parsedCsv.students.isEmpty) {
         setState(
-          () => _statusMessage = 'No valid student records found in the file.',
+          () => _statusMessage = 'No student records found after the header.',
         );
         _isLoading = false;
         return;
       }
 
+      final students = parsedCsv.students;
       setState(
         () => _statusMessage =
             'Found ${students.length} student(s). Importing to ${_selectedSection!.name} (${_targetClassTypes.join(' & ')})...',

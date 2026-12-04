@@ -4,11 +4,20 @@ class Student {
   final String name;
   final int? sectionId; // CHANGED: Made nullable (optional)
 
+  static final RegExp _digitsOnly = RegExp(r'^\d+$');
+
   Student({
     required this.id,
     required this.name,
     this.sectionId, // Removed 'required'
   });
+
+  static bool hasValidId(String value) => _digitsOnly.hasMatch(value.trim());
+
+  static bool hasValidName(String value) {
+    final trimmedValue = value.trim();
+    return trimmedValue.isNotEmpty && !_digitsOnly.hasMatch(trimmedValue);
+  }
 
   Map<String, dynamic> toMap() {
     return {

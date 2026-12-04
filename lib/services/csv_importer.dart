@@ -1,43 +1,116 @@
-// lib/services/csv_importer.dart
-
 import 'package:csv/csv.dart';
 import 'package:attendant/models/student.dart';
 
-// Assuming you have a Student model defined elsewhere, otherwise define a simple one
+class CsvRowIssue {
+  final int rowNumber;
+  final String message;
+
+  const CsvRowIssue({required this.rowNumber, required this.message});
+}
+
+class CsvImportResult {
+  final List<Student> students;
+  final List<CsvRowIssue> issues;
+
+  const CsvImportResult({required this.students, required this.issues});
+}
 
 class CsvImporter {
-  // Method to parse the raw CSV string into a list of Student objects
-  static List<Student> parseStudents(String csvData, int sectionId) {
-    final List<Student> students = [];
+  static CsvImportResult parseStudents(String csvData, int sectionId) {
+    final students = <Student>[];
+    final issues = <CsvRowIssue>[];
+    final eol = csvData.contains('\r\n') ? '\r\n' : '\n';
+    final rows = CsvToListConverter(
+      shouldParseNumbers: false,
+      eol: eol,
+    ).convert(csvData);
 
-    // Use the csv package to convert the string to a list of lists (rows and columns)
-    final List<List<dynamic>> rowsAsListOfLists = const CsvToListConverter()
-        .convert(csvData);
+    if (rows.isEmpty) {
+      return const CsvImportResult(
+        students: [],
+        issues: [CsvRowIssue(rowNumber: 1, message: 'Missing CSV header row.')],
+      );
+    }
 
-    // Skip the header row (index 0) if it exists
-    for (int i = 1; i < rowsAsListOfLists.length; i++) {
-      final row = rowsAsListOfLists[i];
+    final headers = rows.first
+        .map(
+          (cell) =>
+              cell.toString().replaceFirst('\uFEFF', '').trim().toLowerCase(),
+        )
+        .toList();
+    const idHeaders = {'student id', 'student_id', 'studentid', 'id'};
+    const nameHeaders = {'student name', 'student_name', 'studentname', 'name'};
+    if (headers.length != 2 ||
+        !idHeaders.contains(headers[0]) ||
+        !nameHeaders.contains(headers[1])) {
+      return const CsvImportResult(
+        students: [],
+        issues: [
+          CsvRowIssue(
+            rowNumber: 1,
+            message: 'Expected header columns: Student ID, Student Name.',
+          ),
+        ],
+      );
+    }
 
-      // 🎯 CRITICAL FIX: Only check for length, then use toString() to handle any type
-      if (row.length >= 2) {
-        // Safely convert and trim the values
-        final studentId = row[0].toString().trim();
-        final studentName = row[1].toString().trim();
+    final seenIds = <String, int>{};
+    for (var index = 1; index < rows.length; index++) {
+      final row = rows[index];
+      final rowNumber = index + 1;
+      if (row.every((cell) => cell.toString().trim().isEmpty)) {
+        continue;
+      }
 
-        // Final check to ensure the values are not empty
-        if (studentId.isNotEmpty && studentName.isNotEmpty) {
-          students.add(
-            Student(id: studentId, name: studentName, sectionId: sectionId),
+      if (row.length != 2) {
+        issues.add(
+          CsvRowIssue(
+            rowNumber: rowNumber,
+            message: 'Expected 2 columns, found ${row.length}.',
+          ),
+        );
+        continue;
+      }
+
+      final studentId = row[0].toString().trim();
+      final studentName = row[1].toString().trim();
+      final rowIssues = <String>[];
+
+      if (studentId.isEmpty) {
+        rowIssues.add('Student ID is empty');
+      } else if (!Student.hasValidId(studentId)) {
+        rowIssues.add('Student ID must contain digits only');
+      }
+
+      if (studentName.isEmpty) {
+        rowIssues.add('Student name is empty');
+      } else if (!Student.hasValidName(studentName)) {
+        rowIssues.add('Student name cannot be only digits');
+      }
+
+      if (rowIssues.isEmpty) {
+        final firstSeenRow = seenIds[studentId];
+        if (firstSeenRow != null) {
+          rowIssues.add(
+            'Duplicate student ID (first used on row $firstSeenRow)',
           );
         } else {
-          // You can remove this print later, but keep it for debugging now
-          print('Skipping row $i: Data fields are empty after trimming.');
+          seenIds[studentId] = rowNumber;
         }
-      } else {
-        // This will catch rows with only one column
-        print('Skipping invalid row: $row');
       }
+
+      if (rowIssues.isNotEmpty) {
+        issues.add(
+          CsvRowIssue(rowNumber: rowNumber, message: rowIssues.join('; ')),
+        );
+        continue;
+      }
+
+      students.add(
+        Student(id: studentId, name: studentName, sectionId: sectionId),
+      );
     }
-    return students;
+
+    return CsvImportResult(students: students, issues: issues);
   }
 }
