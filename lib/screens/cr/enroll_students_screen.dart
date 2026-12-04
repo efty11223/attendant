@@ -55,8 +55,11 @@ class _EnrollStudentsScreenState extends State<EnrollStudentsScreen> {
 
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) =>
-            ManageStudentsScreen(section: section, classType: classType),
+        builder: (_) => ManageStudentsScreen(
+          section: section,
+          classType: classType,
+          allowStudentRecordEditing: true,
+        ),
       ),
     );
   }

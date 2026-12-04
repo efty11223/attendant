@@ -9,6 +9,7 @@ import 'package:attendant/screens/cr/enroll_students_screen.dart';
 import 'package:attendant/screens/teacher/take_attendance_screen.dart';
 import 'package:attendant/screens/teacher/qr_scanner_screen.dart';
 import 'package:attendant/screens/teacher/attendance_history_screen.dart';
+import 'package:attendant/screens/teacher/student_records_screen.dart';
 // 🎯 NEW IMPORT: Import the screen we just created
 import 'package:attendant/screens/section_report_screen.dart';
 // 🎯 NEW IMPORT: Import Settings Screen
@@ -199,6 +200,19 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               onTap: () {
                 Navigator.pop(context);
                 _openSectionManagement();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Student Records'),
+              subtitle: const Text('Search and correct student IDs/names'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TeacherStudentRecordsScreen(),
+                  ),
+                );
               },
             ),
             ListTile(

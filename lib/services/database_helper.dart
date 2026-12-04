@@ -7,6 +7,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
+import 'package:attendant/models/student_record_status.dart';
 import 'package:attendant/models/attendance_record.dart';
 
 enum StudentRecordUpdateResult {
@@ -14,6 +15,13 @@ enum StudentRecordUpdateResult {
   unchanged,
   studentNotFound,
   studentIdAlreadyInUse,
+}
+
+enum StudentRecordDeletionResult {
+  deleted,
+  studentNotFound,
+  hasEnrollments,
+  hasAttendanceHistory,
 }
 
 class DatabaseHelper {
@@ -593,6 +601,77 @@ class DatabaseHelper {
       orderBy: 'name ASC',
     );
     return List.generate(maps.length, (i) => Student.fromMap(maps[i]));
+  }
+
+  Future<Map<String, StudentRecordStatus>> getStudentRecordStatuses() async {
+    final db = await database;
+    final rows = await db.rawQuery('''
+      SELECT s.id,
+        COALESCE(enrollment_counts.total_count, 0) AS enrollment_count,
+        COALESCE(attendance_counts.total_count, 0) AS attendance_count
+      FROM $tableStudents s
+      LEFT JOIN (
+        SELECT student_id, COUNT(*) AS total_count
+        FROM $tableEnrollments
+        GROUP BY student_id
+      ) enrollment_counts ON enrollment_counts.student_id = s.id
+      LEFT JOIN (
+        SELECT student_id, COUNT(*) AS total_count
+        FROM $tableAttendance
+        GROUP BY student_id
+      ) attendance_counts ON attendance_counts.student_id = s.id
+    ''');
+
+    return {
+      for (final row in rows)
+        row['id'] as String: StudentRecordStatus(
+          enrollmentCount: row['enrollment_count'] as int,
+          attendanceCount: row['attendance_count'] as int,
+        ),
+    };
+  }
+
+  Future<StudentRecordDeletionResult> deleteStudentRecordIfUnused(
+    String studentId,
+  ) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final studentRows = await txn.query(
+        tableStudents,
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [studentId],
+        limit: 1,
+      );
+      if (studentRows.isEmpty) {
+        return StudentRecordDeletionResult.studentNotFound;
+      }
+
+      final enrollmentRows = await txn.query(
+        tableEnrollments,
+        columns: ['student_id'],
+        where: 'student_id = ?',
+        whereArgs: [studentId],
+        limit: 1,
+      );
+      if (enrollmentRows.isNotEmpty) {
+        return StudentRecordDeletionResult.hasEnrollments;
+      }
+
+      final attendanceRows = await txn.query(
+        tableAttendance,
+        columns: ['student_id'],
+        where: 'student_id = ?',
+        whereArgs: [studentId],
+        limit: 1,
+      );
+      if (attendanceRows.isNotEmpty) {
+        return StudentRecordDeletionResult.hasAttendanceHistory;
+      }
+
+      await txn.delete(tableStudents, where: 'id = ?', whereArgs: [studentId]);
+      return StudentRecordDeletionResult.deleted;
+    });
   }
 
   // -------------------------------------------------------------------

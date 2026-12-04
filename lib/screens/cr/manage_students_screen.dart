@@ -3,16 +3,19 @@ import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/services/database_helper.dart';
 import 'package:attendant/widgets/confirm_existing_students_dialog.dart';
+import 'package:attendant/widgets/edit_student_record_dialog.dart';
 
 class ManageStudentsScreen extends StatefulWidget {
   static const routeName = '/manage-students';
   final Section section;
   final String classType;
+  final bool allowStudentRecordEditing;
 
   const ManageStudentsScreen({
     super.key,
     required this.section,
     required this.classType,
+    this.allowStudentRecordEditing = false,
   });
 
   @override
@@ -196,47 +199,12 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
   }
 
   Future<void> _editStudent(Student currentStudent) async {
-    final updatedStudent = await showDialog<Student>(
-      context: context,
-      builder: (_) => _EditStudentDialog(student: currentStudent),
-    );
-    if (updatedStudent == null || !mounted) return;
-    if (updatedStudent.id == currentStudent.id &&
-        updatedStudent.name == currentStudent.name) {
-      return;
-    }
-
-    if (updatedStudent.id != currentStudent.id) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Confirm ID correction'),
-          content: Text(
-            'Change ${currentStudent.id} to ${updatedStudent.id} across all sections? Enrollment and attendance history will be preserved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Update ID'),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
-
-    setState(() => _isLoading = true);
     try {
-      final result = await db.updateStudentRecord(
-        currentId: currentStudent.id,
-        updatedStudent: updatedStudent,
+      final result = await editStudentRecordFromDialog(
+        context: context,
+        student: currentStudent,
       );
-      if (!mounted) return;
-
+      if (result == null || !mounted) return;
       if (result == StudentRecordUpdateResult.updated) {
         final studentsData = await db.getStudentsBySectionAndClass(
           widget.section.id!,
@@ -245,29 +213,15 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
         if (!mounted) return;
         setState(() => _students = studentsData);
       }
-
-      final message = switch (result) {
-        StudentRecordUpdateResult.updated =>
-          updatedStudent.id == currentStudent.id
-              ? 'Student details updated.'
-              : 'Student ID updated across sections; attendance history was preserved.',
-        StudentRecordUpdateResult.unchanged => 'No student details changed.',
-        StudentRecordUpdateResult.studentNotFound =>
-          'This student record no longer exists. Refresh and try again.',
-        StudentRecordUpdateResult.studentIdAlreadyInUse =>
-          'That ID already belongs to another student. No changes were made.',
-      };
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(studentRecordUpdateMessage(result))),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('Failed to update student: $e')));
       }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -317,11 +271,12 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            tooltip: 'Edit student',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => _editStudent(student),
-                          ),
+                          if (widget.allowStudentRecordEditing)
+                            IconButton(
+                              tooltip: 'Edit student',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => _editStudent(student),
+                            ),
                           IconButton(
                             tooltip: 'Remove from this class',
                             icon: const Icon(Icons.delete, color: Colors.red),
@@ -422,100 +377,6 @@ class _AddStudentDialogState extends State<_AddStudentDialog> {
           child: const Text('Cancel'),
         ),
         ElevatedButton(onPressed: _submit, child: const Text('Add')),
-      ],
-    );
-  }
-}
-
-class _EditStudentDialog extends StatefulWidget {
-  final Student student;
-
-  const _EditStudentDialog({required this.student});
-
-  @override
-  State<_EditStudentDialog> createState() => _EditStudentDialogState();
-}
-
-class _EditStudentDialogState extends State<_EditStudentDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _idController;
-  late final TextEditingController _nameController;
-
-  @override
-  void initState() {
-    super.initState();
-    _idController = TextEditingController(text: widget.student.id);
-    _nameController = TextEditingController(text: widget.student.name);
-  }
-
-  @override
-  void dispose() {
-    _idController.dispose();
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-
-    Navigator.of(context).pop(
-      Student(id: _idController.text.trim(), name: _nameController.text.trim()),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Edit Student'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _idController,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Student ID'),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Enter a student ID.';
-                }
-                if (!Student.hasValidId(value)) {
-                  return 'Student ID must contain digits only.';
-                }
-                return null;
-              },
-            ),
-            TextFormField(
-              controller: _nameController,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(labelText: 'Student Name'),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Enter a student name.';
-                }
-                if (!Student.hasValidName(value)) {
-                  return 'Enter a name, not a numeric ID.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              "Name changes apply across all sections. Correcting the ID also updates this student's enrollments and attendance history.",
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(onPressed: _submit, child: const Text('Save')),
       ],
     );
   }
