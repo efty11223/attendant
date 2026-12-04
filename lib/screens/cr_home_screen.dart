@@ -39,6 +39,7 @@ class _CRHomeScreenState extends State<CRHomeScreen> {
       _isLoading = true;
     });
     final sectionsData = await db.getSections();
+    if (!mounted) return;
     setState(() {
       _sections = sectionsData;
       _isLoading = false;

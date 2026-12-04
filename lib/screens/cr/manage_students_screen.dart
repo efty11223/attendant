@@ -38,6 +38,7 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
       widget.section.id!,
       widget.classType,
     );
+    if (!mounted) return;
     setState(() {
       _students = studentsData;
       _isLoading = false;
@@ -105,11 +106,67 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
     }
   }
 
-  void _addStudent() {
-    // Placeholder for navigation to add new students
-    print(
-      'Adding new student to section: ${widget.section.name} - ${widget.classType}',
+  Future<void> _addStudent() async {
+    final sectionId = widget.section.id;
+    if (sectionId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cannot add a student without a section.'),
+        ),
+      );
+      return;
+    }
+
+    final student = await showDialog<Student>(
+      context: context,
+      builder: (_) => _AddStudentDialog(
+        sectionName: widget.section.name,
+        classType: widget.classType,
+      ),
     );
+    if (student == null || !mounted) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final insertedCount = await db.addStudentsToEnrollments(
+        [student],
+        sectionId,
+        [widget.classType],
+      );
+      final studentsData = await db.getStudentsBySectionAndClass(
+        sectionId,
+        widget.classType,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _students = studentsData;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            insertedCount > 0
+                ? 'Added ${student.name} to ${widget.section.name} - ${widget.classType}.'
+                : '${student.name} is already enrolled in this class.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to add student: $e')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -171,6 +228,77 @@ class _ManageStudentsScreenState extends State<ManageStudentsScreen> {
         onPressed: _addStudent,
         child: const Icon(Icons.add),
       ),
+    );
+  }
+}
+
+class _AddStudentDialog extends StatefulWidget {
+  final String sectionName;
+  final String classType;
+
+  const _AddStudentDialog({required this.sectionName, required this.classType});
+
+  @override
+  State<_AddStudentDialog> createState() => _AddStudentDialogState();
+}
+
+class _AddStudentDialogState extends State<_AddStudentDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _idController = TextEditingController();
+  final _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _idController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+
+    Navigator.of(context).pop(
+      Student(id: _idController.text.trim(), name: _nameController.text.trim()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: Text('Add Student to ${widget.sectionName} (${widget.classType})'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _idController,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Student ID'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter a student ID.'
+                  : null,
+            ),
+            TextFormField(
+              controller: _nameController,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(labelText: 'Student Name'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter a student name.'
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(onPressed: _submit, child: const Text('Add')),
+      ],
     );
   }
 }

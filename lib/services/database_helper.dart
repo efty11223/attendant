@@ -153,11 +153,7 @@ class DatabaseHelper {
     await db.transaction((txn) async {
       // 1. Ensure all students exist in the global student table (Parent records)
       for (var student in students) {
-        // Use REPLACE to ensure the student record exists or is updated
-        await txn.insert(tableStudents, {
-          'id': student.id,
-          'name': student.name,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertStudent(txn, student);
       }
 
       // 2. Perform enrollment for each class type (Child records)
@@ -197,11 +193,7 @@ class DatabaseHelper {
 
     await db.transaction((txn) async {
       for (var student in students) {
-        // 1. Ensure student exists in global student table (using REPLACE is safest)
-        await txn.insert(tableStudents, {
-          'id': student.id,
-          'name': student.name,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _upsertStudent(txn, student);
 
         // 2. Attempt to enroll the student for each class type
         // (using IGNORE to prevent duplicates if student is already enrolled)
@@ -221,6 +213,22 @@ class DatabaseHelper {
     });
 
     return insertedCount;
+  }
+
+  Future<void> _upsertStudent(
+    DatabaseExecutor executor,
+    Student student,
+  ) async {
+    await executor.insert(tableStudents, {
+      'id': student.id,
+      'name': student.name,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await executor.update(
+      tableStudents,
+      {'name': student.name},
+      where: 'id = ?',
+      whereArgs: [student.id],
+    );
   }
 
   Future<int> deleteEnrollment(
