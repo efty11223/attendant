@@ -40,6 +40,7 @@ dependencies:
   # UPDATED for V2 Embedding Fix
   file_picker: ^10.3.3 # <-- UPGRADED: Fixes the 'cannot find symbol Registrar' error
   csv: ^5.1.1 # <-- This version is fine, but I'll use the latest major to be safe
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

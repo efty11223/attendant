@@ -1,6 +1,10 @@
 // lib/services/database_helper.dart
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:attendant/models/section.dart';
 import 'package:attendant/models/student.dart';
 import 'package:attendant/models/attendance_record.dart';
@@ -41,6 +45,171 @@ class DatabaseHelper {
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+  }
+
+  Future<Uint8List> createDatabaseSnapshot() async {
+    final db = await database;
+    final temporaryDirectory = await getTemporaryDirectory();
+    final snapshotPath = join(
+      temporaryDirectory.path,
+      'attendant-${DateTime.now().microsecondsSinceEpoch}.db',
+    );
+
+    try {
+      await db.execute("VACUUM INTO '${snapshotPath.replaceAll("'", "''")}'");
+      return await File(snapshotPath).readAsBytes();
+    } finally {
+      final snapshotFile = File(snapshotPath);
+      if (await snapshotFile.exists()) {
+        await snapshotFile.delete();
+      }
+    }
+  }
+
+  Future<void> validateDatabaseSnapshot(List<int> bytes) async {
+    final databaseDirectory = await getDatabasesPath();
+    final temporaryPath = join(
+      databaseDirectory,
+      'attendant-validate-${DateTime.now().microsecondsSinceEpoch}.db',
+    );
+    final temporaryFile = File(temporaryPath);
+
+    try {
+      await temporaryFile.writeAsBytes(bytes, flush: true);
+      await _validateDatabaseFile(temporaryPath);
+    } finally {
+      if (await temporaryFile.exists()) {
+        await temporaryFile.delete();
+      }
+    }
+  }
+
+  Future<void> restoreDatabaseSnapshot(List<int> bytes) async {
+    final databaseDirectory = await getDatabasesPath();
+    final databasePath = join(databaseDirectory, dbName);
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final temporaryPath = join(
+      databaseDirectory,
+      'attendant-restore-$timestamp.db',
+    );
+    final rollbackPath = join(
+      databaseDirectory,
+      'attendant-rollback-$timestamp.db',
+    );
+    final temporaryFile = File(temporaryPath);
+    final databaseFile = File(databasePath);
+    final rollbackFile = File(rollbackPath);
+
+    try {
+      await temporaryFile.writeAsBytes(bytes, flush: true);
+      await _validateDatabaseFile(temporaryPath);
+
+      final currentDatabase = _database;
+      if (currentDatabase != null) {
+        await currentDatabase.close();
+        _database = null;
+      }
+
+      for (final suffix in ['-wal', '-shm']) {
+        final sidecar = File('$databasePath$suffix');
+        if (await sidecar.exists()) {
+          await sidecar.delete();
+        }
+      }
+
+      final hadCurrentDatabase = await databaseFile.exists();
+      if (hadCurrentDatabase) {
+        await databaseFile.rename(rollbackPath);
+      }
+
+      try {
+        await temporaryFile.rename(databasePath);
+        _database = await initDb();
+        if (hadCurrentDatabase) {
+          await rollbackFile.delete();
+        }
+      } catch (_) {
+        final openedDatabase = _database;
+        if (openedDatabase != null) {
+          await openedDatabase.close();
+          _database = null;
+        }
+        if (await databaseFile.exists()) {
+          await databaseFile.delete();
+        }
+        if (hadCurrentDatabase && await rollbackFile.exists()) {
+          await rollbackFile.rename(databasePath);
+          _database = await initDb();
+        }
+        rethrow;
+      }
+    } finally {
+      if (await temporaryFile.exists()) {
+        await temporaryFile.delete();
+      }
+    }
+  }
+
+  Future<void> _validateDatabaseFile(String path) async {
+    Database? candidate;
+    try {
+      candidate = await openDatabase(
+        path,
+        readOnly: true,
+        singleInstance: false,
+        onConfigure: _onConfigure,
+      );
+      if (await candidate.getVersion() != dbVersion) {
+        throw FormatException(
+          'Backup database version is not supported. Expected version $dbVersion.',
+        );
+      }
+
+      final integrityCheck = await candidate.rawQuery('PRAGMA integrity_check');
+      if (integrityCheck.isEmpty || integrityCheck.first.values.first != 'ok') {
+        throw const FormatException(
+          'Backup database failed its integrity check.',
+        );
+      }
+
+      final tables = await candidate.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      final tableNames = tables
+          .map((row) => row['name'])
+          .whereType<String>()
+          .toSet();
+      const requiredTables = {
+        tableSections,
+        tableStudents,
+        tableEnrollments,
+        tableAttendance,
+      };
+      if (!tableNames.containsAll(requiredTables)) {
+        throw const FormatException(
+          'Backup database is missing required attendance data tables.',
+        );
+      }
+
+      await candidate.rawQuery(
+        'SELECT id, name, semester FROM $tableSections LIMIT 0',
+      );
+      await candidate.rawQuery('SELECT id, name FROM $tableStudents LIMIT 0');
+      await candidate.rawQuery(
+        'SELECT student_id, section_id, class_type FROM $tableEnrollments LIMIT 0',
+      );
+      await candidate.rawQuery(
+        'SELECT student_id, section_id, class_type, a_date, is_present '
+        'FROM $tableAttendance LIMIT 0',
+      );
+      if ((await candidate.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+        throw const FormatException(
+          'Backup database contains invalid attendance relationships.',
+        );
+      }
+    } finally {
+      await candidate?.close();
+    }
   }
 
   Future _onConfigure(Database db) async {
